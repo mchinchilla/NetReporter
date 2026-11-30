@@ -74,6 +74,8 @@
 
 **1.8.1:** the download menu showed nothing when the toolbar was at the right edge: the toolbar scrolls horizontally on narrow screens (`overflow-x: auto`), which clipped the menu hanging below it. The menu now lives outside the toolbar and opens right-aligned under the download button.
 
+**1.8.2:** in the viewer, clipped text (an overflowing cell or header) disappeared from page 2 onwards: every page numbered its `clipPath` ids from `c1`, and since all pages live in the same document, `url(#c1)` resolved to page 1's clip. The ids now carry the page number (`p2c1`).
+
 ## 🆕 What's new in 1.7
 
 **Viewer hooks for multi-tenant applications** (`NetReporter.Viewer`, additive: existing code behaves the same).

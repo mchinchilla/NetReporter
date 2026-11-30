@@ -51,7 +51,7 @@ internal static class SvgPageWriter
             switch (cmd)
             {
                 case DrawTextCommand text:
-                    WriteText(sb, text, ctx, ref clipCount);
+                    WriteText(sb, text, ctx, page.PageNumber, ref clipCount);
                     break;
                 case DrawLineCommand line:
                     WriteLine(sb, line);
@@ -74,7 +74,7 @@ internal static class SvgPageWriter
 
     // === Texto ===
 
-    private static void WriteText(StringBuilder sb, DrawTextCommand cmd, SvgWriterContext ctx, ref int clipCount)
+    private static void WriteText(StringBuilder sb, DrawTextCommand cmd, SvgWriterContext ctx, int pageNumber, ref int clipCount)
     {
         if (cmd.Text.Length == 0) return;
 
@@ -95,7 +95,7 @@ internal static class SvgPageWriter
             var textWidth = advances.Width(glyphs);
             var x = PageGeometry.TextStartX(cmd, textWidth);
 
-            var clipId = BeginClip(sb, cmd, textWidth, baseline, metrics, ref clipCount);
+            var clipId = BeginClip(sb, cmd, textWidth, baseline, metrics, pageNumber, ref clipCount);
             WriteRun(sb, cmd, ctx, primary, size, advances, glyphs, x, baseline);
             EndClip(sb, clipId);
             return;
@@ -112,7 +112,7 @@ internal static class SvgPageWriter
         }
 
         var startX = PageGeometry.TextStartX(cmd, total);
-        var clip = BeginClip(sb, cmd, total, baseline, metrics, ref clipCount);
+        var clip = BeginClip(sb, cmd, total, baseline, metrics, pageNumber, ref clipCount);
         for (var i = 0; i < runs.Count; i++)
         {
             var advances = SkiaFonts.Advances(runs[i].Typeface, size);
@@ -158,9 +158,11 @@ internal static class SvgPageWriter
     /// El pintor del PDF recorta todo texto a <see cref="PageGeometry.TextClip"/>. Aquí solo se emite
     /// el recorte cuando el texto saldría de él (desborda a lo ancho, o la caja es más baja que la
     /// línea): el resultado es el mismo y la mayoría de los textos no cargan con un clipPath.
+    /// El id lleva el número de página (<c>p2c1</c>): el visor pone todas las páginas en el mismo documento y
+    /// <c>url(#c1)</c> se resolvería al recorte de la primera página que lo define.
     /// </summary>
     private static int BeginClip(StringBuilder sb, DrawTextCommand cmd, float textWidth, float baseline,
-                                 in SKFontMetrics metrics, ref int clipCount)
+                                 in SKFontMetrics metrics, int pageNumber, ref int clipCount)
     {
         var clip = PageGeometry.TextClip(cmd);
         var startX = PageGeometry.TextStartX(cmd, textWidth);
@@ -170,7 +172,7 @@ internal static class SvgPageWriter
         if (!overflows) return 0;
 
         var id = ++clipCount;
-        sb.Append("<clipPath id=\"c").Append(id).Append("\"><rect x=\"");
+        sb.Append("<clipPath id=\"p").Append(pageNumber).Append('c').Append(id).Append("\"><rect x=\"");
         Num(sb, clip.Left);
         sb.Append("\" y=\"");
         Num(sb, clip.Top);
@@ -178,7 +180,7 @@ internal static class SvgPageWriter
         Num(sb, clip.Width);
         sb.Append("\" height=\"");
         Num(sb, clip.Height);
-        sb.Append("\"/></clipPath>\n<g clip-path=\"url(#c").Append(id).Append(")\">\n");
+        sb.Append("\"/></clipPath>\n<g clip-path=\"url(#p").Append(pageNumber).Append('c').Append(id).Append(")\">\n");
         return id;
     }
 

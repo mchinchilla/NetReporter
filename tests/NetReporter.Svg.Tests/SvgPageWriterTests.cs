@@ -111,10 +111,23 @@ public sealed class SvgPageWriterTests : IDisposable
         var tooShortBox = Render(new DrawTextCommand(new Rect(0, 0, 300, 2), "corto", Lato));
 
         Assert.DoesNotContain("<clipPath", fits);
-        Assert.Contains("<clipPath id=\"c1\"><rect x=\"0\" y=\"-3.5\" width=\"20\" height=\"21\"/></clipPath>", overflows);
-        Assert.Contains("<g clip-path=\"url(#c1)\">", overflows);
+        Assert.Contains("<clipPath id=\"p1c1\"><rect x=\"0\" y=\"-3.5\" width=\"20\" height=\"21\"/></clipPath>", overflows);
+        Assert.Contains("<g clip-path=\"url(#p1c1)\">", overflows);
         Assert.Contains("</g>", overflows);
         Assert.Contains("<clipPath", tooShortBox);
+    }
+
+    [Fact]
+    public void Text_ClipPathIds_AreUniqueAcrossPages()
+    {
+        // The viewer puts every page in one document: a repeated id would resolve to the first page's clip.
+        var overflow = new DrawTextCommand(new Rect(0, 0, 20, 14), "este texto es demasiado largo", Lato);
+        var pages = new SvgRenderer().Render(new RlRenderList(PageSetup.Letter, [new RenderPage(1, [overflow]), new RenderPage(2, [overflow])]));
+
+        Assert.Contains("<clipPath id=\"p1c1\">", pages[0]);
+        Assert.Contains("<clipPath id=\"p2c1\">", pages[1]);
+        Assert.Contains("url(#p2c1)", pages[1]);
+        Assert.DoesNotContain("id=\"p1c1\"", pages[1]);
     }
 
     [Fact]
