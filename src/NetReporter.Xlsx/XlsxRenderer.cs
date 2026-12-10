@@ -12,7 +12,10 @@ namespace NetReporter.Xlsx;
 /// <see cref="TableElement{TRow}"/> se vuelven rangos de Excel reales — editables,
 /// filtrables, sortables. Los <see cref="ChartElement"/> se exportan como su tabla de datos
 /// (categoría + una columna por serie). Elementos puramente decorativos (Line/Rectangle/Barcode)
-/// se omiten ya que XLSX no es un formato de layout absoluto.
+/// se omiten ya que XLSX no es un formato de layout absoluto. Las imágenes se insertan como
+/// imágenes del libro; la que ClosedXML no lee (SVG, ICO) pasa por
+/// <see cref="XlsxRenderOptions.ImageConverter"/> y, si no lo hay o no puede, se omite:
+/// una imagen nunca aborta el libro.
 /// </summary>
 public sealed class XlsxRenderer
 {
@@ -83,7 +86,7 @@ public sealed class XlsxRenderer
 
         if (element is ImageElement image)
         {
-            EmitImage(image, ws, cursor);
+            EmitImage(image, ws, cursor, options);
             return;
         }
 
@@ -98,10 +101,14 @@ public sealed class XlsxRenderer
         // utilidad en Excel.)
     }
 
-    private static void EmitImage(ImageElement image, IXLWorksheet ws, RowCursor cursor)
+    /// <summary>Resolución a la que se pide la trama de una imagen que hay que convertir (SVG…).</summary>
+    private const double ConvertedImageDpi = 300;
+
+    private static void EmitImage(ImageElement image, IXLWorksheet ws, RowCursor cursor, XlsxRenderOptions options)
     {
-        using var stream = new MemoryStream(image.Data);
-        var picture = ws.AddPicture(stream);
+        // Una imagen que no se puede leer se omite: nunca se pierde el libro por un logo.
+        var picture = AddPicture(ws, image, options);
+        if (picture is null) return;
 
         var anchorRow = cursor.AdvanceRow();
         picture.MoveTo(ws.Cell(anchorRow, 1));
@@ -110,15 +117,63 @@ public sealed class XlsxRenderer
 
         // Bounds están en puntos. ClosedXML usa pixels @ 96dpi: 1pt = 96/72 px.
         const double PtToPx = 96.0 / 72.0;
-        var widthPx  = (int)Math.Round(image.Bounds.Width  * PtToPx);
-        var heightPx = (int)Math.Round(image.Bounds.Height * PtToPx);
-        if (widthPx > 0 && heightPx > 0)
-            picture.WithSize(widthPx, heightPx);
+        var widthPx  = image.Bounds.Width  * PtToPx;
+        var heightPx = image.Bounds.Height * PtToPx;
+        if (image.Fit == ImageFit.Contain && picture.OriginalWidth > 0 && picture.OriginalHeight > 0)
+        {
+            // La mayor caja con la proporción de la imagen (como PageGeometry.ImageTarget en PDF/SVG),
+            // anclada a la celda: en una hoja no hay con qué centrarla.
+            var scale = Math.Min(widthPx / picture.OriginalWidth, heightPx / picture.OriginalHeight);
+            widthPx = picture.OriginalWidth * scale;
+            heightPx = picture.OriginalHeight * scale;
+        }
+        var w = (int)Math.Round(widthPx);
+        var h = (int)Math.Round(heightPx);
+        if (w > 0 && h > 0)
+            picture.WithSize(w, h);
 
         // Reservar filas para que el cursor no escriba encima de la imagen.
         // Default row height en Excel ≈ 15 pt → ceil(image.height / 15) filas.
         var rowsNeeded = Math.Max(1, (int)Math.Ceiling(image.Bounds.Height / 15.0));
         cursor.AdvanceRows(rowsNeeded - 1); // ya tomamos 1 con AdvanceRow.
+    }
+
+    /// <summary>
+    /// Agrega la imagen a la hoja: tal cual si ClosedXML la lee; si no, convertida a PNG por
+    /// <see cref="XlsxRenderOptions.ImageConverter"/>. Devuelve null cuando ninguna de las dos funciona.
+    /// </summary>
+    private static ClosedXML.Excel.Drawings.IXLPicture? AddPicture(IXLWorksheet ws, ImageElement image, XlsxRenderOptions options)
+    {
+        if (image.Data is not { Length: > 0 } data) return null;
+        if (TryAddPicture(ws, data) is { } direct) return direct;
+        if (options.ImageConverter is not { } converter) return null;
+
+        byte[]? png;
+        try
+        {
+            var maxWidth  = Math.Max(1, (int)Math.Round(image.Bounds.Width  * ConvertedImageDpi / 72.0));
+            var maxHeight = Math.Max(1, (int)Math.Round(image.Bounds.Height * ConvertedImageDpi / 72.0));
+            png = converter.ToPng(data, image.MimeType, maxWidth, maxHeight);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return null;
+        }
+        return png is { Length: > 0 } ? TryAddPicture(ws, png) : null;
+    }
+
+    private static ClosedXML.Excel.Drawings.IXLPicture? TryAddPicture(IXLWorksheet ws, byte[] data)
+    {
+        try
+        {
+            using var stream = new MemoryStream(data);
+            return ws.AddPicture(stream);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // ClosedXML lanza ArgumentException con los formatos que no reconoce (SVG, ICO…).
+            return null;
+        }
     }
 
     /// <summary>

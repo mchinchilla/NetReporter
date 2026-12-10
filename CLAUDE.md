@@ -22,11 +22,13 @@ src/
   NetReporter.Fonts.Liberation/  Liberation Sans/Serif/Mono embedded (SIL OFL); LiberationFonts.Register() (opt-in, not in the meta-package)
   NetReporter.Viewer/      ASP.NET Core viewer: MapNetReporterViewer endpoints + <netreporter-viewer> web component (Assets/viewer.js, embedded) (opt-in, not in the meta-package)
   NetReporter.EscPos/      EscPosRenderer (raster GS v 0 via SkiaPagePainter on a Gray8 bitmap) + EscPosTcpPrinter (port 9100) for 58/80 mm thermal printers (opt-in, not in the meta-package)
+  NetReporter.Images.Svg/  SvgImages.Register()/Check + SvgInspector (safety check) + SvgRasterizer (Svg.Skia) — SVG images as rasters (opt-in, not in the meta-package)
   NetReporter/             Meta-package (no code) that references all of the above
 tests/
   NetReporter.Core.Tests/  NetReporter.Templates.Tests/  NetReporter.Html.Tests/  NetReporter.Svg.Tests/
   NetReporter.Pdf.Tests/   NetReporter.Xlsx.Tests/       NetReporter.Barcodes.Tests/
-  NetReporter.Viewer.Tests/ (TestServer)  NetReporter.EscPos.Tests/                       — 665 tests total
+  NetReporter.Viewer.Tests/ (TestServer)  NetReporter.EscPos.Tests/
+  NetReporter.Viewer.Desktop.Tests/       NetReporter.Images.Svg.Tests/                   — 879 tests total
   TestAssets/Fonts/        Lato-Regular.ttf (SIL OFL) — font tests use it instead of system fonts (CI has almost none)
 tools/
   NetReporter.Designer/    ASP.NET Core MVC + Alpine.js + HTMX + Tailwind (CDN)
@@ -48,7 +50,7 @@ Solution file is `NetReporter.slnx` (the newer XML format — not classic `.sln`
 
 ```bash
 dotnet build
-dotnet test                                                # 665 tests
+dotnet test                                                # 879 tests
 dotnet run --project samples/InvoiceSample                 # → factura.pdf
 dotnet run --project samples/TemplateSample                # → 16 PDF + 16 XLSX
 dotnet run --project tools/NetReporter.Designer            # → http://localhost:5296
@@ -105,6 +107,15 @@ The pipeline is **IR → LayoutEngine → RenderList → Renderer** (PDF/HTML/SV
 - Linux hosts should have `fonts-liberation` (metric-compatible with Arial/Helvetica, Courier New, Times New Roman). Docker (`mcr.microsoft.com/dotnet/sdk:10.0` + `libfontconfig1`) is the quickest way to check Linux output.
 - **Hosts without system fonts.** With `SkiaSharp.NativeAssets.Linux.NoDependencies` (no fontconfig) `SKFontManager.Default` is empty and returns typefaces with **0 glyphs instead of null** — that used to produce PDFs with no text and no error. Every system lookup in `SkiaFonts.Load` is wrapped in `Usable()` (null when `GlyphCount == 0`), and when nothing has glyphs `Load` throws `InvalidOperationException`; never return an empty typeface. Apps register fonts with `SkiaFonts.RegisterFont`/`RegisterFontDirectory` (or `LiberationFonts.Register()`); registered fonts are tried before the system at each level (family → metric equivalent → generic). Registering clears `Typefaces`/`Fallbacks` and bumps `SkiaFonts.Generation`, which `SkiaTextMeasurer` checks to drop its cache. fontconfig with **only** `fonts-liberation` also resolves no generics and no default font; `InstalledFamily` scans the installed families as a last resort. To reproduce, copy `runtimes/linux-x64/native/libSkiaSharp.so` from the NoDependencies package over the published one in Docker.
 - Registered fonts are process-wide statics: tests that register go in the `RegisteredFontsCollection` (parallelization disabled) and call `SkiaFonts.ResetRegisteredFonts()` (internal) on dispose.
+
+### Images — what decodes what
+
+- `SkiaPaintCache.Image(data, mimeType, width, height)` is the one place a raster is obtained for PDF, per-page SVG and ESC/POS: Skia's codecs first, then the decoders registered with `SkiaImages.RegisterDecoder` (`ISkiaImageDecoder`), asked for a raster of `SkiaImages.RasterBox(width, height)` (300 dpi of the element's bounds, long side ≤ 2048 px). The result — **also a null** — is cached by array reference for the document, so a logo on every page is read once and a rejected one is not re-checked per page. `SvgWriterContext.Image` builds on it and encodes the PNG lazily, once.
+- **An image nobody can read is skipped, never thrown**, in every renderer. XLSX (`EmitImage`) wraps ClosedXML's `AddPicture`, and converts through `XlsxRenderOptions.ImageConverter` (`IImageConverter`, Core; `SkiaImages.Converter` is the Skia one) what ClosedXML cannot read. `NetReporter.Xlsx` must not reference Skia: the viewer, Viewer.Desktop and the Designer pass the converter; direct callers pass it themselves.
+- **SVG is untrusted input** (`NetReporter.Images.Svg`). `SvgInspector` is the security boundary: it walks the XML itself (DTD ignored, no resolver) and rejects before `Svg.Skia` sees the file — external references, active content, entities, and anything that amplifies (expanded element count, reference-path weight against the stack, filter primitives, CSS selectors/`var()`/nesting). It only validates and rejects; it never rewrites. The limits come from measurements of the reader on a 256 KB stack (`SvgImageSafetyTests.DeepestDocumentTheCheckAccepts_IsReadWithinASmallStack`): a stack overflow kills the process, so **don't raise `MaxPathWeight`, `MaxDepth` or the CSS limits without re-measuring**, and a new accepted construct needs a case in the rejected/accepted/heavy theories. `SvgRasterizer` turns off the reader's own loading (`SvgDocument.ResolveExternal*` are process-wide statics, set to `None`), JavaScript, SVG fonts and broken-image placeholders, and bridges `<text>` to `SkiaFonts` (the reader finds no fonts on a NoDependencies host).
+- Inside `NetReporter.*` namespaces the identifier `Svg` binds to the `NetReporter.Svg` namespace: write `global::Svg.…` for the reader's types.
+- **The viewer never serves or embeds an SVG**: `ViewerDocument.ImageContent` returns the decoded raster (PNG) or null → 404. An SVG served from the app's origin and opened directly can run script. HTML output is the exception by design (the bytes travel in a `data:` URI inside `<img>`, where the browser runs no script).
+- Tests that register a decoder share process-wide state: `SvgCollection` / `RegisteredFontsCollection` (parallelization disabled), `SkiaImages.ResetDecoders()` (internal) on dispose.
 
 When the user asks for a feature that "should also work in XLSX", remember XLSX is semantic: ask whether it has a meaningful cell-level analog before adding logic to the Xlsx renderer.
 

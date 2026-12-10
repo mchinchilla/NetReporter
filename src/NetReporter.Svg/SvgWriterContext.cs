@@ -12,16 +12,24 @@ namespace NetReporter.Svg;
 /// </summary>
 internal sealed class SvgWriterContext : IDisposable
 {
-    /// <summary>Dimensiones de una imagen y, cuando se incrusta, su data URI.</summary>
-    internal sealed class ImageEntry(int width, int height, string mime)
+    /// <summary>
+    /// Dimensiones de una imagen y, cuando se incrusta o se sirve, su contenido: los bytes originales
+    /// si el navegador los lee (los formatos de trama de Skia), o el PNG de la trama que entregó un
+    /// <see cref="ISkiaImageDecoder"/> (SVG…). Un SVG nunca sale tal cual.
+    /// </summary>
+    internal sealed class ImageEntry(int width, int height, string mime, SKImage? decoded)
     {
         public int Width { get; } = width;
         public int Height { get; } = height;
         public string Mime { get; } = mime;
+        private byte[]? _png;
         private string? _dataUri;
 
+        /// <summary>Bytes que se incrustan o sirven. El PNG de una trama se codifica la primera vez que se pide.</summary>
+        public byte[] Content(byte[] data) => decoded is null ? data : _png ??= SkiaImages.EncodePng(decoded) ?? [];
+
         /// <summary>Se construye la primera vez que una página la incrusta.</summary>
-        public string DataUri(byte[] data) => _dataUri ??= string.Concat("data:", Mime, ";base64,", Convert.ToBase64String(data));
+        public string DataUri(byte[] data) => _dataUri ??= string.Concat("data:", Mime, ";base64,", Convert.ToBase64String(Content(data)));
     }
 
     /// <summary>Atributos de fuente de un tramo, formateados y escapados una vez por (familia pedida, tipografía).</summary>
@@ -47,15 +55,33 @@ internal sealed class SvgWriterContext : IDisposable
     /// </summary>
     public Func<byte[], string, string?>? ImageHref { get; }
 
-    /// <summary>Dimensiones de la imagen (leyendo solo su cabecera), o null si los bytes no son una imagen.</summary>
-    public ImageEntry? Image(byte[] data, string? mimeHint)
+    /// <summary>
+    /// Dimensiones de la imagen que se dibuja en una caja de <paramref name="width"/> ×
+    /// <paramref name="height"/> puntos, o null si nadie sabe leerla. De un formato de Skia se lee
+    /// solo la cabecera; de los demás (SVG…) se usa la trama del decodificador registrado, la misma
+    /// instancia que pinta el PDF (<see cref="SkiaPaintCache.Image(byte[], string?, double, double)"/>),
+    /// así que ambos calculan el mismo <see cref="PageGeometry.ImageTarget"/>.
+    /// </summary>
+    public ImageEntry? Image(byte[] data, string? mimeHint, double width, double height)
     {
         if (_images.TryGetValue(data, out var entry)) return entry;
         var info = data.Length > 0 ? SKBitmap.DecodeBounds(data) : SKImageInfo.Empty;
-        entry = info.Width > 0 && info.Height > 0 ? new ImageEntry(info.Width, info.Height, ImageMime.Resolve(data, mimeHint)) : null;
+        if (info.Width > 0 && info.Height > 0)
+            entry = new ImageEntry(info.Width, info.Height, ImageMime.Resolve(data, mimeHint), null);
+        else if (data.Length > 0 && Paints.Image(data, mimeHint, width, height) is { } decoded)
+            entry = new ImageEntry(decoded.Width, decoded.Height, "image/png", decoded);
         _images[data] = entry;
         return entry;
     }
+
+    /// <summary>
+    /// Bytes y tipo MIME con los que la imagen se sirve por URL (visor): los mismos que la página
+    /// incrustaría en un <c>data:</c> URI. Null si la imagen no se puede leer.
+    /// </summary>
+    public (byte[] Content, string Mime)? EncodedImage(byte[] data, string? mimeHint, double width, double height) =>
+        Image(data, mimeHint, width, height) is { } entry && entry.Content(data) is { Length: > 0 } content
+            ? (content, entry.Mime)
+            : null;
 
     /// <summary>Atributos de fuente para la familia pedida en el estilo y la tipografía que la resolvió (o la de respaldo).</summary>
     public FontAttributes Font(string requestedFamily, SKTypeface typeface)
@@ -115,7 +141,10 @@ internal static class ImageMime
     {
         var sniffed = Sniff(data);
         if (sniffed is not null) return sniffed;
+        // Aquí solo llegan tramas que Skia decodificó. Un tipo de documento (SVG, XML) declarado en el
+        // elemento no se repite: servido con él, el navegador lo abriría como documento y no como imagen.
         return !string.IsNullOrWhiteSpace(hint) && hint.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
+               && !hint.Contains("svg", StringComparison.OrdinalIgnoreCase) && !hint.Contains("xml", StringComparison.OrdinalIgnoreCase)
             ? hint.Trim().ToLowerInvariant()
             : "image/png";
     }

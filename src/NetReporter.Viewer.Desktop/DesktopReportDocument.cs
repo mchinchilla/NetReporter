@@ -158,9 +158,19 @@ public sealed class DesktopReportDocument : IDisposable
             ExportFormat.Pdf => new PdfRenderer(_options.PdfOptions).Render(RenderList, cancellationToken),
             ExportFormat.Html => Encoding.UTF8.GetBytes(new HtmlRenderer().Render(
                 RenderList, new HtmlRenderOptions { Title = Title }, cancellationToken)),
-            ExportFormat.Xlsx => new XlsxRenderer().Render(Report, _options.XlsxOptions),
+            ExportFormat.Xlsx => new XlsxRenderer().Render(Report, XlsxOptionsWithConverter(_options.XlsxOptions)),
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
         };
+    }
+
+    /// <summary>
+    /// The host's XLSX options with <see cref="SkiaImages.Converter"/> unless it set its own converter, so an
+    /// image ClosedXML can't read (SVG, ICO…) is embedded as PNG instead of being left out.
+    /// </summary>
+    private static XlsxRenderOptions XlsxOptionsWithConverter(XlsxRenderOptions? options)
+    {
+        options ??= new XlsxRenderOptions();
+        return options.ImageConverter is null ? options with { ImageConverter = SkiaImages.Converter } : options;
     }
 
     /// <summary>Renders on the thread pool and writes the bytes to <paramref name="output"/>.</summary>

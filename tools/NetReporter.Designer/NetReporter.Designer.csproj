@@ -9,6 +9,7 @@
     <ProjectReference Include="..\..\src\NetReporter.Barcodes\NetReporter.Barcodes.csproj" />
     <ProjectReference Include="..\..\src\NetReporter.Xlsx\NetReporter.Xlsx.csproj" />
     <ProjectReference Include="..\..\src\NetReporter.EscPos\NetReporter.EscPos.csproj" />
+    <ProjectReference Include="..\..\src\NetReporter.Images.Svg\NetReporter.Images.Svg.csproj" />
   </ItemGroup>
 
   <ItemGroup>

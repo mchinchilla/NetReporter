@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\NetReporter.Viewer\NetReporter.Viewer.csproj" />
     <ProjectReference Include="..\..\src\NetReporter.Templates\NetReporter.Templates.csproj" />
+    <ProjectReference Include="..\..\src\NetReporter.Images.Svg\NetReporter.Images.Svg.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

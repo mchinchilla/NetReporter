@@ -130,6 +130,16 @@ public static class ViewerEndpointExtensions
                ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
 
         /// <summary>
+        /// The host's XLSX options with <see cref="SkiaImages.Converter"/> unless it set its own converter, so an
+        /// image ClosedXML can't read (SVG, ICO…) is embedded as PNG instead of being left out.
+        /// </summary>
+        private static XlsxRenderOptions XlsxOptionsWithConverter(XlsxRenderOptions? options)
+        {
+            options ??= new XlsxRenderOptions();
+            return options.ImageConverter is null ? options with { ImageConverter = SkiaImages.Converter } : options;
+        }
+
+        /// <summary>
         /// PathBase + the prefix with its route parameters (<c>/c/{tenant}/viewer</c>) replaced by this request's
         /// values, so every URL the viewer hands out stays under the same tenant, customer…
         /// </summary>
@@ -307,20 +317,33 @@ public static class ViewerEndpointExtensions
             var doc = store.Get((string)ctx.GetRouteValue("token")!, CurrentUser(ctx));
             var indexOk = int.TryParse(ctx.GetRouteValue("index")?.ToString(),
                 System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var index);
-            if (doc is null || !indexOk || doc.Image(index) is not { } image)
+            (byte[] Content, string Mime)? content = null;
+            if (doc is not null && indexOk)
+            {
+                try
+                {
+                    content = doc.ImageContent(index);
+                }
+                catch (Exception ex)
+                {
+                    Logger(ctx).LogError(ex, "NetReporter viewer could not read image {Index} of report {ReportId}", index, doc.ReportId);
+                }
+            }
+            if (content is not { } image)
             {
                 ctx.Response.StatusCode = StatusCodes.Status404NotFound;
                 return;
             }
 
-            ctx.Response.ContentType = ImageMime.Resolve(image.Data, image.MimeHint);
-            ctx.Response.ContentLength = image.Data.Length;
+            // Always a raster: an SVG is only ever served as the PNG its decoder produced, never as a document.
+            ctx.Response.ContentType = image.Mime;
+            ctx.Response.ContentLength = image.Content.Length;
             ctx.Response.Headers.CacheControl = "private, max-age=3600";
             ctx.Response.Headers.XContentTypeOptions = "nosniff";
             ctx.Response.Headers.ContentSecurityPolicy = "default-src 'none'";
             try
             {
-                await ctx.Response.Body.WriteAsync(image.Data, ctx.RequestAborted);
+                await ctx.Response.Body.WriteAsync(image.Content, ctx.RequestAborted);
             }
             catch (OperationCanceledException) when (ctx.RequestAborted.IsCancellationRequested)
             {
@@ -629,7 +652,7 @@ public static class ViewerEndpointExtensions
                     "escpos" => (new EscPosRenderer(options.EscPos!.Renderer).Render(doc.RenderList, aborted),
                                  "application/octet-stream"),
                     "csv" => (new CsvRenderer().Render(doc.Report, options.CsvOptions), "text/csv; charset=utf-8"),
-                    "xlsx" => (new XlsxRenderer().Render(doc.Report, options.XlsxOptions),
+                    "xlsx" => (new XlsxRenderer().Render(doc.Report, XlsxOptionsWithConverter(options.XlsxOptions)),
                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
                     _ => throw new UnreachableException(format),
                 };

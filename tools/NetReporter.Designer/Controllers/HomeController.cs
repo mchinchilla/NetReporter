@@ -76,6 +76,9 @@ public sealed class HomeController : Controller
     public async Task<IActionResult> Update([FromForm] UpdateRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        // Un SVG que no se va a dibujar se avisa al elegirlo, en vez de dejar el hueco en la página.
+        if (RejectedSvg(request.Source) is { } rejected)
+            return Json(new { error = _l["Server.SvgRejected", rejected].Value, toast = true });
         var patch = new ElementPatch
         {
             X = request.X, Y = request.Y, Width = request.Width, Height = request.Height,
@@ -508,7 +511,9 @@ public sealed class HomeController : Controller
             var template = YamlReportLoader.Parse(request.Yaml ?? string.Empty);
             var report = template.Bind(request.Json ?? "{}");
             // XlsxRenderer es semántico: consume ReportDefinition directo, no usa LayoutEngine.
-            var bytes = new NetReporter.Xlsx.XlsxRenderer().Render(report);
+            // El conversor pasa a PNG las imágenes que ClosedXML no lee (SVG, ICO).
+            var bytes = new NetReporter.Xlsx.XlsxRenderer().Render(report,
+                new NetReporter.Xlsx.XlsxRenderOptions { ImageConverter = SkiaImages.Converter });
             return File(bytes,
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 ResolveExportFileName(report, "xlsx"));
@@ -639,6 +644,22 @@ public sealed class HomeController : Controller
     }
 
     // === Helpers ===
+
+    /// <summary>
+    /// Motivo por el que un <c>data:image/svg+xml</c> no se dibujará (<c>SvgImages.Check</c>), o null si
+    /// el origen no es un SVG incrustado o sí se puede dibujar.
+    /// </summary>
+    private static string? RejectedSvg(string? source)
+    {
+        const string prefix = "data:image/svg+xml;base64,";
+        if (source is null || !source.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+        byte[] svg;
+        try { svg = Convert.FromBase64String(source[prefix.Length..]); }
+        catch (FormatException) { return nameof(NetReporter.Images.Svg.SvgImageIssue.Malformed); }
+        var check = NetReporter.Images.Svg.SvgImages.Check(svg);
+        if (check.IsValid) return null;
+        return check.Detail is null ? check.Issue.ToString() : $"{check.Issue}: {check.Detail}";
+    }
 
     private PreviewViewModel BuildPreview(string? yaml, string? json)
     {

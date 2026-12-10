@@ -56,11 +56,29 @@ public sealed class SkiaPaintCache : IDisposable
     /// identifica por la instancia del arreglo: el LayoutEngine emite el mismo <c>byte[]</c> del
     /// elemento en cada página en la que aparece.
     /// </summary>
-    public SKImage? Image(byte[] data)
+    public SKImage? Image(byte[] data) => Image(data, null, 0, 0);
+
+    /// <summary>
+    /// Como <see cref="Image(byte[])"/>, para una imagen que se dibuja en una caja de
+    /// <paramref name="width"/> × <paramref name="height"/> puntos. Si Skia no decodifica los bytes se
+    /// consulta a los <see cref="ISkiaImageDecoder"/> de <see cref="SkiaImages"/> (SVG…), que
+    /// rasterizan a <see cref="SkiaImages.RasterDpi"/> de esa caja. Como la imagen se identifica por su
+    /// <c>byte[]</c>, la trama se hace una vez, con la caja de la primera aparición.
+    /// </summary>
+    public SKImage? Image(byte[] data, string? mimeType, double width, double height)
     {
         ArgumentNullException.ThrowIfNull(data);
-        if (!_images.TryGetValue(data, out var image))
-            _images[data] = image = data.Length > 0 ? SKImage.FromEncodedData(data) : null;
+        if (_images.TryGetValue(data, out var image)) return image;
+        if (data.Length > 0)
+        {
+            image = SKImage.FromEncodedData(data);
+            if (image is null)
+            {
+                var (maxWidth, maxHeight) = SkiaImages.RasterBox(width, height);
+                image = SkiaImages.DecodeWithRegistered(data, mimeType, maxWidth, maxHeight);
+            }
+        }
+        _images[data] = image;
         return image;
     }
 

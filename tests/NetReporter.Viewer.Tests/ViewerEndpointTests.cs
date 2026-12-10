@@ -44,6 +44,30 @@ public sealed class ViewerEndpointTests : IAsyncLifetime
                 content: "hola"
         """).Bind("{}");
 
+    private static ReportDefinition ReportWithImage(string mime, byte[] data) => YamlReportLoader.Parse($$"""
+        name: ConImagen
+        page: { size: Letter }
+        styles:
+          Default: { fontFamily: Helvetica, fontSize: 10 }
+        bands:
+          - kind: PageHeader
+            height: 40
+            elements:
+              - type: image
+                bounds: { x: 0, y: 0, width: 120, height: 30 }
+                source: "data:{{mime}};base64,{{Convert.ToBase64String(data)}}"
+          - kind: Detail
+            height: 20
+            elements:
+              - type: text
+                bounds: { x: 0, y: 0, width: 200, height: 12 }
+                content: "hola"
+        """).Bind("{}");
+
+    // Un SVG con script: sin un decodificador registrado nadie lo lee, y el visor no debe servirlo.
+    private static readonly byte[] SvgLogo = Encoding.UTF8.GetBytes(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 20 10\"><script>alert(1)</script><rect width=\"20\" height=\"10\"/></svg>");
+
     private WebApplication _app = null!;
     private HttpClient _client = null!;
     private int _resolveCalls;
@@ -88,6 +112,8 @@ public sealed class ViewerEndpointTests : IAsyncLifetime
                 o.HeadHtml = "<meta name=\"x-test\" content=\"head\">";
             });
         _app.MapNetReporterViewer("/img", (_, _) => ValueTask.FromResult<ReportDefinition?>(ReportWithLogo));
+        _app.MapNetReporterViewer("/svg", (_, _) => ValueTask.FromResult<ReportDefinition?>(ReportWithImage("image/svg+xml", SvgLogo)));
+        _app.MapNetReporterViewer("/ico", (_, _) => ValueTask.FromResult<ReportDefinition?>(ReportWithImage("image/x-icon", TestImages.Ico())));
 
         await _app.StartAsync();
         _client = _app.GetTestClient();
@@ -300,6 +326,45 @@ public sealed class ViewerEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await Get(imagesUrl + "0", "luis")).StatusCode);
     }
 
+    [Fact]
+    public async Task Images_ThatNobodyCanRead_AreNeitherReferencedNorServed()
+    {
+        // Un SVG sin decodificador registrado: la página no lo dibuja y el endpoint no entrega los
+        // bytes de quien lo subió (antes los servía tal cual, como image/svg+xml, desde el origen de la app).
+        var doc = await Open("/svg/x/open");
+        var svg = await _client.GetStringAsync(doc.GetProperty("pageUrl").GetString() + "1");
+        Assert.DoesNotContain("<image", svg);
+
+        var imagesUrl = doc.GetProperty("pageUrl").GetString()!.Replace("/pages/", "/images/");
+        using var image = await _client.GetAsync(imagesUrl + "0");
+
+        Assert.Equal(HttpStatusCode.NotFound, image.StatusCode);
+    }
+
+    [Fact]
+    public async Task Images_SkiaReadsButTheBrowserMayNot_KeepTheirRasterTypeAndNeverAnSvgOne()
+    {
+        var doc = await Open("/ico/x/open");
+        var imagesUrl = doc.GetProperty("pageUrl").GetString()!.Replace("/pages/", "/images/");
+
+        using var image = await _client.GetAsync(imagesUrl + "0");
+
+        Assert.Equal(HttpStatusCode.OK, image.StatusCode);
+        Assert.Equal("image/x-icon", image.Content.Headers.ContentType!.MediaType);
+    }
+
+    [Fact]
+    public async Task Xlsx_ImageClosedXmlCannotRead_IsConvertedByTheViewer()
+    {
+        // ICO: ClosedXML no lo lee. El visor pasa SkiaImages.Converter aunque el anfitrión no configure XlsxOptions.
+        var doc = await Open("/ico/x/open");
+
+        var bytes = await _client.GetByteArrayAsync(doc.GetProperty("exports").GetProperty("xlsx").GetString());
+
+        using var workbook = new ClosedXML.Excel.XLWorkbook(new MemoryStream(bytes));
+        Assert.Single(workbook.Worksheet(1).Pictures);
+    }
+
     [Theory]
     [InlineData(null, "es")]                        // nothing asked → first supported language
     [InlineData("en-US,en;q=0.9", "en")]
@@ -435,10 +500,11 @@ public sealed class ViewerDocumentStoreTests
         using var doc = new ViewerDocument("r", template.Report, template.RenderList with { Pages = pages }, owner: null);
 
         Assert.Equal(2, doc.ImageCount);
-        Assert.Same(logo, doc.Image(0)!.Value.Data);
-        Assert.Same(other, doc.Image(1)!.Value.Data);
-        Assert.Null(doc.Image(2));
-        Assert.Null(doc.Image(-1));
+        Assert.Same(logo, doc.ImageContent(0)!.Value.Content);
+        Assert.Equal("image/png", doc.ImageContent(0)!.Value.Mime);
+        Assert.Same(other, doc.ImageContent(1)!.Value.Content);
+        Assert.Null(doc.ImageContent(2));
+        Assert.Null(doc.ImageContent(-1));
 
         Assert.Contains("href=\"data:image/png;base64,", doc.RenderSvgPage(0, CancellationToken.None));
 
@@ -449,10 +515,37 @@ public sealed class ViewerDocumentStoreTests
         Assert.Contains("href=\"/r/_doc/t/images/0\"", doc.RenderSvgPage(1, CancellationToken.None));
         Assert.DoesNotContain("data:", page1);
     }
+
+    [Fact]
+    public void ImageContent_AfterTheDocumentIsEvicted_StillAnswers()
+    {
+        var logo = TestImages.Png(8, 8);
+        var template = Doc();
+        var pages = new RenderPage[] { new(1, [new DrawImageCommand(new Rect(0, 0, 50, 50), logo, "image/png")]) };
+        var doc = new ViewerDocument("r", template.Report, template.RenderList with { Pages = pages }, owner: null);
+
+        doc.Dispose();
+
+        Assert.Same(logo, doc.ImageContent(0)!.Value.Content);
+    }
 }
 
 internal static class TestImages
 {
+    /// <summary>ICO con un PNG dentro: Skia lo lee, ClosedXML no.</summary>
+    public static byte[] Ico()
+    {
+        var png = Png(16, 16);
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+        w.Write((short)0); w.Write((short)1); w.Write((short)1);
+        w.Write((byte)16); w.Write((byte)16); w.Write((byte)0); w.Write((byte)0);
+        w.Write((short)1); w.Write((short)32);
+        w.Write(png.Length); w.Write(22);
+        w.Write(png);
+        return ms.ToArray();
+    }
+
     public static byte[] Png(int width, int height)
     {
         using var bitmap = new SkiaSharp.SKBitmap(width, height, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Opaque);

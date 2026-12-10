@@ -808,7 +808,7 @@
                                         class="flex-1 text-[11px] bg-sky-600 text-white rounded px-2 py-1.5 hover:bg-sky-700">
                                     @L["Image.Choose"]
                                 </button>
-                                <input type="file" id="image-upload" accept="image/png,image/jpeg,image/gif,image/webp"
+                                <input type="file" id="image-upload" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.svg"
                                        class="hidden" @@change="onImageFileChosen($event)">
                             </div>
                             <p class="text-[10px] text-slate-500" x-show="form.source === 'data:'">
@@ -3267,6 +3267,7 @@
                     const data = await res.json();
                     if (data.error) {
                         console.error('Update:', data.error);
+                        if (data.toast) this.showToast(data.error, 8000);
                     } else {
                         const preservedPath = this.selected.path;
                         this.applyServerResponse(data);

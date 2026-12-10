@@ -261,11 +261,11 @@ public sealed class SvgPageWriterTests : IDisposable
         var png = Png(8, 8);
         using var ctx = new SvgWriterContext();
 
-        var first = ctx.Image(png, null)!;
-        Assert.Same(first, ctx.Image(png, null));
+        var first = ctx.Image(png, null, 10, 10)!;
+        Assert.Same(first, ctx.Image(png, null, 10, 10));
         Assert.Same(first.DataUri(png), first.DataUri(png));
         Assert.Equal((8, 8, "image/png"), (first.Width, first.Height, first.Mime));
-        Assert.Null(ctx.Image("x"u8.ToArray(), null));
+        Assert.Null(ctx.Image("x"u8.ToArray(), null, 10, 10));
     }
 
     // === Documento ===

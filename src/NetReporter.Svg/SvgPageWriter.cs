@@ -312,8 +312,8 @@ internal static class SvgPageWriter
     private static void WriteImage(StringBuilder sb, DrawImageCommand cmd, SvgWriterContext ctx)
     {
         if (cmd.Data is null || cmd.Data.Length == 0) return;
-        var image = ctx.Image(cmd.Data, cmd.MimeType);
-        if (image is null) return;   // datos inválidos: el PDF tampoco la dibuja
+        var image = ctx.Image(cmd.Data, cmd.MimeType, cmd.Bounds.Width, cmd.Bounds.Height);
+        if (image is null) return;   // datos inválidos o formato sin decodificador: el PDF tampoco la dibuja
 
         var target = PageGeometry.ImageTarget(cmd, image.Width, image.Height);
         sb.Append("<image x=\"");

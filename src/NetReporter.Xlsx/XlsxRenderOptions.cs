@@ -1,3 +1,5 @@
+using NetReporter.Core.Imaging;
+
 namespace NetReporter.Xlsx;
 
 /// <summary>
@@ -16,4 +18,11 @@ public sealed record XlsxRenderOptions
 
     /// <summary>Si <c>true</c>, agrega freeze pane debajo del header de cada tabla. Default: <c>false</c>.</summary>
     public bool FreezeTableHeaders { get; init; } = false;
+
+    /// <summary>
+    /// Convierte a PNG las imágenes que ClosedXML no sabe leer (SVG, ICO…). Sin él, esas imágenes se
+    /// omiten y el resto del libro sale completo. <c>NetReporter.Svg</c> trae <c>SkiaImages.Converter</c>;
+    /// el visor y el Designer lo pasan por su cuenta.
+    /// </summary>
+    public IImageConverter? ImageConverter { get; init; }
 }

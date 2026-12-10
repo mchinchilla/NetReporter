@@ -736,6 +736,9 @@
   <data name="Server.ExportError" xml:space="preserve">
     <value>Export to {0} failed: {1}</value>
   </data>
+  <data name="Server.SvgRejected" xml:space="preserve">
+    <value>This SVG cannot be drawn ({0}). Save it as a plain SVG — no scripts, links to other files or entities — or use a PNG.</value>
+  </data>
   <data name="Server.ColumnsJsonInvalid" xml:space="preserve">
     <value>Invalid columns JSON: {0}</value>
   </data>

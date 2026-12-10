@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="10.1.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.14" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NetReporter.Images.Svg\NetReporter.Images.Svg.csproj" />
+    <ProjectReference Include="..\..\src\NetReporter.Pdf\NetReporter.Pdf.csproj" />
+    <ProjectReference Include="..\..\src\NetReporter.Xlsx\NetReporter.Xlsx.csproj" />
+    <ProjectReference Include="..\..\src\NetReporter.EscPos\NetReporter.EscPos.csproj" />
+    <ProjectReference Include="..\..\src\NetReporter.Html\NetReporter.Html.csproj" />
+    <ProjectReference Include="..\..\src\NetReporter.Viewer\NetReporter.Viewer.csproj" />
+    <ProjectReference Include="..\..\src\NetReporter.Templates\NetReporter.Templates.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Lato (SIL OFL 1.1): fuente fija para el <text> de los SVG; CI casi no tiene fuentes -->
+    <None Include="..\TestAssets\Fonts\Lato-Regular.ttf" Link="Fonts\Lato-Regular.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <!-- El mismo lector de tickets que usan los tests de ESC/POS -->
+    <Compile Include="..\NetReporter.EscPos.Tests\EscPosDecoder.cs" Link="EscPosDecoder.cs" />
+  </ItemGroup>
+
+</Project>

@@ -752,6 +752,9 @@ public sealed class TemplateReport
             ".gif"  => "image/gif",
             ".webp" => "image/webp",
             ".bmp"  => "image/bmp",
+            ".ico"  => "image/x-icon",
+            // El HTML escribe este tipo en el data: URI: con image/png el navegador no dibujaría un SVG.
+            ".svg"  => "image/svg+xml",
             _ => "image/png"      // default seguro
         };
         return (File.ReadAllBytes(source), mimeFromExt);

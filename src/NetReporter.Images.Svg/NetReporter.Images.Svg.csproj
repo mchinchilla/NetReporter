@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\NetReporter.Svg\NetReporter.Svg.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Lector de SVG sobre SkiaSharp (MIT). Trae Svg.Custom (MS-PL), ExCSS y HarfBuzzSharp con sus
+         nativos; por eso vive en un paquete aparte y no en el meta-paquete. -->
+    <PackageReference Include="Svg.Skia" Version="5.2.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NetReporter.Images.Svg.Tests" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Description>SVG images for NetReporter: call SvgImages.Register() at startup and an image element whose source is an SVG is drawn in PDF, SVG pages (viewer, Designer), ESC/POS and XLSX, rasterized once per document. The SVG is treated as untrusted input: external references, scripts, entities and oversized or over-complex documents are rejected before it is read. Opt-in: brings Svg.Skia and HarfBuzzSharp.</Description>
+  </PropertyGroup>
+
+</Project>

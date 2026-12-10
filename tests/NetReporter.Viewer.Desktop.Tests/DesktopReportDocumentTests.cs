@@ -154,6 +154,40 @@ public sealed class DesktopReportDocumentTests
     }
 
     [Fact]
+    public void Export_Xlsx_ConvertsAnImageClosedXmlCannotRead()
+    {
+        // ICO con un PNG dentro: Skia lo lee, ClosedXML no. El documento pasa SkiaImages.Converter
+        // aunque el anfitrión no configure XlsxOptions.
+        byte[] png;
+        using (var bitmap = new SKBitmap(16, 16, SKColorType.Rgba8888, SKAlphaType.Opaque))
+        {
+            bitmap.Erase(SKColors.CornflowerBlue);
+            using var image = SKImage.FromBitmap(bitmap);
+            using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
+            png = encoded.ToArray();
+        }
+        using var ico = new MemoryStream();
+        using (var w = new BinaryWriter(ico, Encoding.ASCII, leaveOpen: true))
+        {
+            w.Write((short)0); w.Write((short)1); w.Write((short)1);
+            w.Write((byte)16); w.Write((byte)16); w.Write((byte)0); w.Write((byte)0);
+            w.Write((short)1); w.Write((short)32);
+            w.Write(png.Length); w.Write(22);
+            w.Write(png);
+        }
+        var band = new ReportHeaderBand
+        {
+            Height = 40,
+            Elements = [new ImageElement { Bounds = new Rect(0, 0, 32, 32), Data = ico.ToArray(), MimeType = "image/x-icon" }],
+        };
+        using var doc = DesktopReportDocument.Create(Report(PageSetup.Letter, bands: band));
+
+        using var workbook = new ClosedXML.Excel.XLWorkbook(new MemoryStream(doc.Export(ExportFormat.Xlsx)));
+
+        Assert.Single(workbook.Worksheet(1).Pictures);
+    }
+
+    [Fact]
     public void Export_ProducesEachFormat()
     {
         using var doc = DesktopReportDocument.Create(Report(PageSetup.Letter, title: "Mi factura", bands: Header("Hola")));

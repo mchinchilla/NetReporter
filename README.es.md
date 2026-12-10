@@ -8,7 +8,7 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
 [![NuGet](https://img.shields.io/nuget/v/NetReporter?style=flat-square&logo=nuget&label=NuGet)](https://www.nuget.org/packages/NetReporter)
-[![Tests](https://img.shields.io/badge/tests-597%20passing-22c55e?style=flat-square&logo=xunit)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-879%20passing-22c55e?style=flat-square&logo=xunit)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square)](#-licencias)
 [![Status](https://img.shields.io/badge/status-producción-22c55e?style=flat-square)](#-completado)
 
@@ -33,6 +33,8 @@
 
 ## 📚 Tabla de contenidos
 
+1. [Novedades de la 1.9](#-novedades-de-la-19)
+1. [Novedades de la 1.8](#-novedades-de-la-18)
 1. [Novedades de la 1.7](#-novedades-de-la-17)
 2. [Novedades de la 1.6](#-novedades-de-la-16)
 3. [Novedades de la 1.5](#-novedades-de-la-15)
@@ -61,6 +63,47 @@
 26. [Licencias](#-licencias)
 
 ---
+
+## 🆕 Novedades de la 1.9
+
+**Imágenes SVG, e imágenes que nunca abortan un documento** (`NetReporter.Images.Svg` — paquete nuevo, opt-in; `NetReporter.Svg`, `NetReporter.Xlsx`, `NetReporter.Viewer`).
+
+```csharp
+SvgImages.Register();                                    // paquete NetReporter.Images.Svg — una vez, al arrancar
+
+byte[] xlsx = new XlsxRenderer().Render(report, new XlsxRenderOptions
+{
+    ImageConverter = SkiaImages.Converter                // SVG / ICO → PNG para el libro
+});
+```
+
+| Cambio | Detalle |
+|---|---|
+| 📦 **`NetReporter.Images.Svg`** (paquete nuevo, opt-in) | Un elemento `image` cuyo origen es un SVG (el logo de la empresa, normalmente) se dibuja en **PDF, SVG por página (visor y Designer), ESC/POS y XLSX**; el HTML ya lo mostraba. El SVG se pasa a una trama **una vez por documento** —300 ppp de la caja del elemento, lado mayor hasta 2048 px— y todas las salidas usan esa trama: no queda como vector en el PDF. Se lee con [Svg.Skia](https://github.com/wieslawsoltes/Svg.Skia); el `<text>` usa las fuentes de `SkiaFonts` (también las registradas), así que funciona en hosts sin fuentes del sistema. No está en el meta-paquete `NetReporter`; sin `SvgImages.Register()` una imagen SVG se omite, como antes. `Register()` además apaga, **para todo el proceso**, la carga de archivos externos del propio lector (`Svg.SvgDocument.ResolveExternalImages` / `ResolveExternalElements` / `ResolveExternalXmlEntites` = `None`): afecta a una aplicación que use Svg.Skia o SVG.NET para otra cosa |
+| 🛡️ **El SVG es entrada no confiable** | Antes de que el lector lo vea, el documento se revisa y se **rechaza —la imagen se omite, el documento sale completo—** si referencia algo fuera del archivo (`http`, `file`, una ruta relativa, `@import`, `@font-face`, otro SVG), si trae script, manejadores de eventos, animación o `foreignObject`, si usa entidades de DTD, o si es desproporcionado: más de 2 MB, más de 32 768 px, más de 50 000 elementos una vez expandidos `<use>`, patrones, máscaras, marcadores y filtros, cadenas de referencias o filtros tan largos que amenazan la pila, o CSS más allá de selectores simples (ver [Limitaciones conocidas](#️-limitaciones-conocidas)). `SvgImages.Check(bytes)` devuelve el motivo (`SvgImageIssue`), para que la aplicación valide el archivo **cuando el usuario lo sube** en vez de descubrir en el reporte que falta el logo |
+| `SkiaImages`, `ISkiaImageDecoder` (`NetReporter.Svg`) | El punto de extensión que hay detrás: primero los códecs de Skia, y los decodificadores registrados solo para lo que Skia no lee. `SkiaImages.Converter` es el `IImageConverter` (a PNG) para el XLSX |
+| `XlsxRenderOptions.ImageConverter` | Pasa a PNG las imágenes que ClosedXML no lee (SVG, ICO). El visor, el visor de escritorio y el Designer lo ponen solos; **el código que llama a `XlsxRenderer` directamente tiene que pasarlo** (`NetReporter.Xlsx` no depende de Skia) |
+| Designer | El selector de imagen acepta `.svg`, y dice por qué cuando el SVG se rechaza |
+
+### ⚠️ Cambios de comportamiento en la 1.9
+
+1. **XLSX: una imagen que el libro no puede llevar ya no aborta la exportación.** ClosedXML lanza con los formatos que no conoce (SVG, ICO: *Unable to determine the format of the image*) y se perdía el libro entero. Ahora la imagen pasa por `ImageConverter` si lo hay y se omite si no; todo lo demás se exporta.
+2. **XLSX respeta `fit`.** Las imágenes se estiraban a los límites del elemento. Con `fit: contain` (el valor por defecto) ahora conservan su proporción dentro de los límites, ancladas a la celda; `fit: fill` estira como antes.
+3. **Visor: el endpoint de imágenes solo sirve tramas.** Una imagen que nadie puede decodificar ya no se referencia en la página ni se sirve (404), y ni las páginas ni el endpoint de imágenes llevan nunca un SVG como SVG: un archivo servido desde el origen de la aplicación y abierto directamente podría ejecutar script. Con `NetReporter.Images.Svg` registrado el endpoint sirve la trama PNG del SVG. La **exportación HTML** no cambia: incrusta los bytes originales, sin revisar, como `data:` URI dentro de `<img>`, donde los navegadores no ejecutan script ni cargan nada externo.
+4. **Una ruta de archivo `.svg` o `.ico` recibe su propio tipo MIME** (`image/svg+xml`, `image/x-icon`) en lugar de `image/png`. El renderer HTML escribe ese tipo en el `data:` URI, así que un SVG cargado desde un archivo ahora también se ve en HTML.
+
+## 🆕 Novedades de la 1.8
+
+**Exportación CSV** (`NetReporter.Core`, `NetReporter.Viewer`; aditivo).
+
+| Cambio | Detalle |
+|---|---|
+| `CsvRenderer` (`NetReporter.Core.Export`) | Exportación de datos de un reporte: su **primera tabla** (en el orden de las bandas, sin las bandas ocultas) como CSV — encabezados, una línea por fila con los valores crudos en formato invariante (`1234.5`, `2026-11-03 08:30:00`), las tablas agrupadas aplanadas y el `Summary` como última línea. UTF-8 con BOM, comillas según RFC 4180 y protección contra inyección de fórmulas (`=`, `@`, `+`/`-` no seguidos de un dígito llevan un `'` delante) |
+| `ViewerFormats.Csv` | El menú de descargas del visor ofrece **CSV** (`…/export/csv`, `text/csv`) cuando el reporte tiene una tabla. `ViewerFormats.All` ahora lo incluye: los hosts que fijan `options.Formats` explícitamente no cambian; los que usan el valor por defecto ganan la opción. `options.CsvOptions` lo ajusta, y `OnExport` recibe `"csv"` como con cualquier otro formato |
+
+**1.8.1:** el menú de descargas no mostraba nada cuando la barra de herramientas estaba en el borde derecho: la barra se desplaza en horizontal en pantallas estrechas (`overflow-x: auto`), y eso recortaba el menú que cuelga debajo. El menú ahora vive fuera de la barra y se abre alineado a la derecha bajo el botón de descarga.
+
+**1.8.2:** en el visor, el texto recortado (una celda o un encabezado que desborda) desaparecía a partir de la página 2: cada página numeraba los ids de sus `clipPath` desde `c1` y, como todas las páginas viven en el mismo documento, `url(#c1)` resolvía al recorte de la página 1. Los ids ahora llevan el número de página (`p2c1`).
 
 ## 🆕 Novedades de la 1.7
 
@@ -289,7 +332,7 @@ NetReporter separa el reporte en cuatro capas con interfaces claras. **El templa
 - 📈 **Gráficos** — barras, barras horizontales, líneas, área, pastel y dona, dibujados como primitivas vectoriales
 - 🧮 **DSL de expresiones** — aritmética, comparaciones, ternarios, `if()`, funciones de texto/números/fechas/agregados; se compila una vez y se evalúa como cadena de delegates
 - 👁️ **Visibilidad condicional** (`visible:`) en elementos y bandas, **estilos dinámicos** (`style: "{{ … }}"`)
-- 🖼️ **Imágenes embebidas** (PNG/JPEG/GIF/WebP) — source por path, data URI o template; una imagen faltante se omite en lugar de hacer fallar el reporte
+- 🖼️ **Imágenes embebidas** (PNG/JPEG/GIF/WebP/ICO; SVG con el paquete opt-in `NetReporter.Images.Svg`) — source por path, data URI o template; una imagen faltante o ilegible se omite en lugar de hacer fallar el reporte
 - ▦ **Barcodes y QR vectoriales** — QR / Code 128 / Code 39 / EAN-13 (vía ZXing, opt-in)
 - 🎨 **StyleSheet con herencia** — cadena `BasedOn` con detección de ciclos y caché, más temas con nombre que se pasan al enlazar
 - 🔢 **Cultura por reporte** — formato de números/fechas localizado (probado con `es-HN`)
@@ -415,6 +458,7 @@ NetReporter/
 │   ├── NetReporter.Xlsx/        📊 XlsxRenderer semántico (ClosedXML, Excel Tables nativas)
 │   ├── NetReporter.Barcodes/    ▦ Generador de barcode/QR vía ZXing (opt-in)
 │   ├── NetReporter.Viewer/      🖥️ MapNetReporterViewer + web component <netreporter-viewer> (opt-in)
+│   ├── NetReporter.Images.Svg/  🛡️ Imágenes SVG: SvgImages.Register() + revisión de seguridad de archivos no confiables (Svg.Skia, opt-in)
 │   └── NetReporter/             📦 Meta-package que referencia todos los anteriores
 │
 ├── 🧪 tests/
@@ -426,6 +470,7 @@ NetReporter/
 │   ├── NetReporter.Xlsx.Tests/        XlsxRendererTests
 │   ├── NetReporter.Barcodes.Tests/    ZXingBarcodeGeneratorTests
 │   ├── NetReporter.Viewer.Tests/      Endpoints, documentos por usuario, exportaciones, formatos, caché del script
+│   ├── NetReporter.Images.Svg.Tests/  SVG en todas las salidas, documentos rechazados / admitidos / pesados, límites de pila, endpoint del visor
 │   └── TestAssets/Fonts/              Lato-Regular.ttf (SIL OFL) para que los tests de fuentes no dependan del sistema
 │
 ├── 🛠️ tools/
@@ -482,6 +527,7 @@ O referenciar solo las piezas que necesites:
 | `NetReporter.Barcodes` | QR / Code 128 / Code 39 / EAN-13 (ZXing.Net) |
 | `NetReporter.Fonts.Liberation` | Liberation Sans/Serif/Mono embebidas, para hosts sin fuentes del sistema (no está en el meta-paquete) |
 | `NetReporter.Viewer` | Visor de reportes para apps ASP.NET Core: visor paginado, miniaturas, impresión, descargas (no está en el meta-paquete) |
+| `NetReporter.Images.Svg` | Imágenes SVG (logos) en PDF / SVG / ESC/POS / XLSX, con revisión de seguridad para archivos no confiables — Svg.Skia (no está en el meta-paquete) |
 
 Todos los paquetes comparten una misma versión y, desde la 1.4.3, dependen entre sí con esa versión **exacta** (`[1.4.3]`), así que NuGet se niega a mezclar versiones en vez de resolver, por ejemplo, `NetReporter.Viewer` 1.4.3 con `NetReporter.Core` 1.5.0. Actualiza todos los paquetes `NetReporter.*` juntos. Cada push a `main` publica una nueva versión **patch** mediante
 [`.github/workflows/publish.yml`](.github/workflows/publish.yml); incluye `[minor]` o `[major]` en el mensaje
@@ -875,7 +921,7 @@ bands:
 | `line` | `orientation` (horizontal/vertical), `color`, `thickness` |
 | `rectangle` | `fill`, `borderLine: { thickness, color }`, `cornerRadius`, `roundedCorners` |
 | `table` | `rows` (JSON Path), `columns[]`, `headerStyle`, `rowStyle`, `alternateRowStyle`, `headerHeight`, `rowHeight`, `headerMode`, `groupBy`, `groupHeader`, `groupFooter`, `groups`, `summary`, `headerRule`, `rowSeparator`, `rowStyleBinding`, `rowStyleMap`, `fullRowBackground`, `outerBorder`, `cornerRadius`, `suppressAdvance`, `minRowsBeforeBreak` |
-| `image` | `source` (path local, `data:image/png;base64,...` o template como `{{ $.logo }}`), `fit` (contain/fill) |
+| `image` | `source` (path local, `data:image/png;base64,...` o template como `{{ $.logo }}`), `fit` (contain/fill). PNG/JPEG/GIF/WebP/ICO; SVG con `NetReporter.Images.Svg` |
 | `barcode` | `value` (template), `format` (qr/code128/code39/ean13), `barcodeForeground`, `barcodeBackground` |
 | `chart` | `chartType`, `rows`, `category`, `series[]`, `title`, `legend`, `showValues`, `showPercent`, `stacked`, `valueFormat`, `axisMin`/`axisMax`, `palette`, `innerRadius`, `lineWidth`, `showGrid`, `showMarkers`, `fill`, `borderLine` — ver [Gráficos](#-gráficos) |
 
@@ -999,7 +1045,7 @@ Redondear solo las esquinas `top` de una banda y las `bottom` de la siguiente ha
 # Imagen embebida — path local o data URI inline
 - type: image
   bounds: { x: 0, y: 0, width: 120, height: 60 }
-  source: "logo.png"                            # o: data:image/png;base64,...
+  source: "logo.png"                            # o: data:image/png;base64,... ("logo.svg" necesita NetReporter.Images.Svg)
   fit: contain                                  # contain | fill
 
 # QR vectorial (también: code128, code39, ean13)
@@ -1273,7 +1319,8 @@ byte[] xlsx = new XlsxRenderer().Render(report, new XlsxRenderOptions
 {
     WorksheetName = "Factura",     // default: ReportDefinition.Name (truncado a 31 chars)
     EmitNativeTables = true,       // tablas → Excel Tables (filtros + sort + banded rows)
-    FreezeTableHeaders = false     // freeze pane debajo del header de cada tabla
+    FreezeTableHeaders = false,    // freeze pane debajo del header de cada tabla
+    ImageConverter = SkiaImages.Converter   // SVG / ICO → PNG (NetReporter.Svg); sin él esas imágenes se omiten
 });
 ```
 
@@ -1282,7 +1329,7 @@ byte[] xlsx = new XlsxRenderer().Render(report, new XlsxRenderOptions
 - 📈 Gráficos exportados como su tabla de datos (categoría + columnas por serie)
 - 🎨 Estilos por celda (font, color, alineación) preservados desde el `StyleSheet`, incluidos los estilos dinámicos y las condiciones `visible:`
 - 📐 Page setup (tamaño de papel, orientación, márgenes) mapeado al page setup de Excel
-- 🖼️ Imágenes embebidas preservadas (tamaño en puntos → pixels @ 96dpi)
+- 🖼️ Imágenes embebidas preservadas (tamaño en puntos → pixels @ 96dpi, respeta `fit`); la que el libro no puede llevar se convierte con `ImageConverter` o se omite — nunca aborta la exportación
 - 🌍 Cultura por reporte respetada para formato de números/fechas
 
 ---
@@ -1352,17 +1399,19 @@ dotnet test
 ┌─────────────────────────────────────┬───────┐
 │ Proyecto                            │ Tests │
 ├─────────────────────────────────────┼───────┤
-│ NetReporter.Core.Tests              │  140  │
-│ NetReporter.Templates.Tests         │  231  │
+│ NetReporter.Core.Tests              │  148  │
+│ NetReporter.Templates.Tests         │  237  │
 │ NetReporter.Html.Tests              │   20  │
-│ NetReporter.Svg.Tests               │   62  │
+│ NetReporter.Svg.Tests               │   88  │
 │ NetReporter.Pdf.Tests               │   18  │
-│ NetReporter.Xlsx.Tests              │   16  │
-│ NetReporter.Barcodes.Tests          │    7  │
-│ NetReporter.Viewer.Tests            │   53  │
+│ NetReporter.Xlsx.Tests              │   25  │
+│ NetReporter.Barcodes.Tests          │   14  │
+│ NetReporter.Viewer.Tests            │   64  │
+│ NetReporter.Viewer.Desktop.Tests    │   47  │
 │ NetReporter.EscPos.Tests            │   50  │
+│ NetReporter.Images.Svg.Tests        │  168  │
 ├─────────────────────────────────────┼───────┤
-│ Total                               │  597  │
+│ Total                               │  879  │
 └─────────────────────────────────────┴───────┘
 ```
 
@@ -1395,6 +1444,7 @@ El Designer (UI) no tiene tests automatizados; sus features de la 1.1 se verific
 | **XLSX: líneas / rectángulos / barcodes** | ⚠️ | Elementos decorativos omitidos a propósito — XLSX es semántico, no pixel-perfect |
 | **XLSX: gráficos** | ⚠️ | Se exportan como tablas de datos (ClosedXML no tiene API de gráficos); inserta un gráfico de Excel sobre la tabla si lo necesitas |
 | **PDF: fuentes CFF (`.otf`), variables y a color** | ⚠️ | Se embeben completas en lugar de recortadas (PDFs más pesados); prefiere fuentes TrueType (`.ttf`) |
+| **Imágenes SVG** | ⚠️ | Opt-in (`NetReporter.Images.Svg`) y dibujadas como trama (300 ppp de la caja del elemento, hasta 2048 px), no como vector. La revisión es estricta a propósito y un SVG rechazado se omite: archivos guardados por Illustrator con *Conservar capacidades de edición de Illustrator* (declaran entidades de DTD — exporta como SVG simple), fuentes SVG, variables CSS y selectores más allá de `elemento`, `.clase`, `#id` y un descendiente/hijo, referencias a un id que no existe, filtros de turbulencia / morfología / iluminación, más de ~15 primitivas en un filtro, animaciones. Valida lo que se sube con `SvgImages.Check`. La revisión acota los amplificadores que conocemos (no es un sandbox ni da un tiempo máximo garantizado): un documento en los límites tarda unos segundos (hasta ~3 s medidos en un núcleo), una vez por documento |
 
 ### Deuda técnica documentada
 
@@ -1444,7 +1494,8 @@ El Designer (UI) no tiene tests automatizados; sus features de la 1.1 se verific
 - [x] **Fase 8 (v1.4)** — `NetReporter.Viewer`, writer SVG directo, papel en rollo (`Roll80` / `Roll58`) + `NetReporter.EscPos`, herramientas de insertar/dibujar del Designer, reglas, cuadrícula, guías inteligentes, editores CodeMirror e interfaz ES/EN
 - [x] **Fase 9 (v1.5)** — Look de gráficos: barras redondeadas (`barRadius`), tarjeta redondeada (`cornerRadius`), esquema de color suave (`colorScheme: soft`) + bloque de apariencia en el Designer
 - [x] **Fase 10 (v1.6)** — Control de huérfanos en tablas (`minRowsBeforeBreak`) + sample `orphan-control`
-- [x] **Tests** — 597 tests verdes en 9 proyectos
+- [x] **Fase 11 (v1.9)** — Imágenes SVG (`NetReporter.Images.Svg`) tras una revisión de seguridad, conversor de imágenes para XLSX, exportación XLSX que sobrevive a imágenes ilegibles
+- [x] **Tests** — 879 tests verdes en 11 proyectos
 
 ---
 
@@ -1473,6 +1524,7 @@ Todos los ítems del roadmap de la 1.0 se entregaron en la **1.1.0**. Candidatos
 | **Alpine.js** | MIT |
 | **Tailwind CSS** | MIT |
 | **Liberation Fonts 2.1.5** | SIL OFL 1.1 — embebidas solo en `NetReporter.Fonts.Liberation` (la licencia va como `LICENSE-Liberation.txt`) |
+| **Svg.Skia 5.2.3** | MIT — solo si se referencia `NetReporter.Images.Svg`. Trae Svg.Custom (MS-PL), ExCSS (MIT) y HarfBuzzSharp (MIT, con su librería nativa) |
 | **Lato** (solo fixture de tests) | SIL OFL 1.1 — `tests/TestAssets/Fonts`, no se incluye en ningún paquete |
 
 ---

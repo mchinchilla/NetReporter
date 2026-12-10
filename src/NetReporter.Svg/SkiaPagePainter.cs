@@ -74,8 +74,8 @@ public static class SkiaPagePainter
     private static void DrawImage(SKCanvas canvas, DrawImageCommand cmd, SkiaPaintCache cache)
     {
         if (cmd.Data is null || cmd.Data.Length == 0) return;
-        var image = cache.Image(cmd.Data);
-        if (image is null) return;     // datos inválidos
+        var image = cache.Image(cmd.Data, cmd.MimeType, cmd.Bounds.Width, cmd.Bounds.Height);
+        if (image is null) return;     // datos inválidos, o un formato sin decodificador (SVG sin registrar)
 
         // Fill estira a la caja; Contain preserva la proporción centrando (PageGeometry, compartida con el SVG).
         var target = PageGeometry.ImageTarget(cmd, image.Width, image.Height);

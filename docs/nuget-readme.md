@@ -17,7 +17,11 @@ web designer edits the templates, and an embeddable viewer shows them to the use
 Full documentation (English and Spanish), the YAML schema reference, fifteen sample templates and the
 visual web designer live on GitHub: <https://github.com/mchinchilla/NetReporter>
 
-**New in 1.6:** table orphan control — a table never starts with a lone header (and section title) at the bottom of a page: `minRowsBeforeBreak` rows (default 2) must fit under it, and short tables stay whole with their total. This changes page breaks of existing reports; set `minRowsBeforeBreak: 0` to keep the previous pagination.
+**New in 1.9:** SVG images. With the opt-in package `NetReporter.Images.Svg` and one `SvgImages.Register()` at startup, an `image` element whose source is an SVG (a company logo) is drawn in PDF, per-page SVG, ESC/POS and XLSX, as a raster made once per document. The SVG is treated as untrusted input: a file with external references, script, DTD entities or out-of-proportion content is skipped, and `SvgImages.Check(bytes)` tells an upload form why. An image a renderer cannot read never aborts the document any more — the XLSX export used to fail on SVG and ICO. Pass `new XlsxRenderOptions { ImageConverter = SkiaImages.Converter }` when you call `XlsxRenderer` yourself.
+
+**1.8:** CSV export of a report's first table (`CsvRenderer`), also in the viewer's download menu. **1.7:** viewer hooks for multi-tenant hosts.
+
+**1.6:** table orphan control — a table never starts with a lone header (and section title) at the bottom of a page: `minRowsBeforeBreak` rows (default 2) must fit under it, and short tables stay whole with their total. This changes page breaks of existing reports; set `minRowsBeforeBreak: 0` to keep the previous pagination.
 
 **1.5:** charts with an optional modern look — rounded bars (`barRadius`), rounded chart cards (`cornerRadius`) and a soft, mid-tone color scheme (`colorScheme: soft`).
 
@@ -45,6 +49,7 @@ Or reference only the pieces you need. All packages share the same version numbe
 | `NetReporter.Xlsx` | Semantic XLSX renderer via ClosedXML: text becomes cells, tables become native Excel Tables |
 | `NetReporter.Barcodes` | QR / Code 128 / Code 39 / EAN-13 via ZXing.Net (opt-in) |
 | `NetReporter.Fonts.Liberation` | Liberation Sans / Serif / Mono embedded (SIL OFL 1.1), for hosts where SkiaSharp sees no system fonts (opt-in, not in the meta-package) |
+| `NetReporter.Images.Svg` | SVG images in PDF / SVG / ESC/POS / XLSX: `SvgImages.Register()` reads them with Svg.Skia behind a safety check for untrusted files, and `SvgImages.Check(bytes)` validates an upload (opt-in, not in the meta-package) |
 | `NetReporter.Viewer` | Report viewer for ASP.NET Core apps: `app.MapNetReporterViewer("/reports", …)` serves a paginated viewer (`<netreporter-viewer>` web component, no CDN) with thumbnails, zoom, print and PDF/XLSX/HTML download. With `options.EscPos` it adds the ESC/POS download and a "print ticket" button that checks the printer status first; the printer is resolved per request on the server or, with `AllowClientSettings`, configured per browser (filtered by `IsPrinterAllowed`) (opt-in, not in the meta-package) |
 | `NetReporter.EscPos` | ESC/POS output for 58/80 mm thermal receipt printers: the laid-out report (ideally a continuous `Roll80`/`Roll58` page) is rasterized with the same painter as the PDF and sent as `GS v 0` blocks with feed, cut and cash-drawer commands; `EscPosTcpPrinter` sends it over TCP (port 9100) and reads the printer status. Every setting is a runtime option (opt-in, not in the meta-package) |
 
@@ -197,7 +202,7 @@ if (status.ReadyToPrint)
 - Expression DSL compiled once to delegates: arithmetic, comparisons, ternaries, 40+ text/number/date/aggregate
   functions, `visible:` conditions and dynamic styles.
 - Charts: bar, horizontal bar, line, area, pie and donut, drawn as vector primitives (XLSX gets the data table), with optional rounded bars and cards and a soft, mid-tone color scheme.
-- Embedded images (PNG/JPEG/GIF/WebP), vector barcodes and QR codes.
+- Embedded images (PNG/JPEG/GIF/WebP/ICO, and SVG with `NetReporter.Images.Svg`), vector barcodes and QR codes.
 - Inheritable style sheet (`basedOn`) with cycle detection, per-report culture for number and date formats.
 - Page sizes: Letter, Legal, A3-A6, B4-B5, Tabloid, custom sizes and continuous 80 mm / 58 mm roll pages that grow with the content.
 - Visual web designer (drag, draw, resize, rulers, smart guides, live preview) and an embeddable viewer for ASP.NET Core apps.
@@ -218,12 +223,19 @@ if (status.ReadyToPrint)
   fonts: reference `NetReporter.Fonts.Liberation` and call `LiberationFonts.Register()` at startup, or load your own with
   `SkiaFonts.RegisterFontDirectory(dir)` / `SkiaFonts.RegisterFont(path)`. With no usable font at all, rendering throws
   `InvalidOperationException` instead of producing a PDF without text.
+- SVG images need `NetReporter.Images.Svg` and `SvgImages.Register()` at startup; without them an SVG image is
+  skipped (HTML still shows it). The package brings Svg.Skia and HarfBuzzSharp, whose Linux native binaries ship
+  with it and need nothing installed on the host. SVG `<text>` uses the fonts NetReporter resolves, registered ones
+  included. The SVG is drawn as a raster (300 dpi of the element's box, up to 2048 px). `Register()` also turns off,
+  process-wide, the reader's loading of external files (`Svg.SvgDocument.ResolveExternal*` = `None`), which matters
+  if the application uses Svg.Skia or SVG.NET for something else.
 - `LayoutEngine.Layout`, `PdfRenderer.Render`, `SvgRenderer.Render` and `HtmlRenderer.Render` accept a
   `CancellationToken` (e.g. `HttpContext.RequestAborted`).
 
 ## License
 
 NetReporter is released under the MIT license. Third-party components keep their own licenses:
-SkiaSharp (MIT), YamlDotNet (MIT), ClosedXML (MIT) and
-ZXing.Net (Apache 2.0, only when `NetReporter.Barcodes` is referenced) and
-the Liberation fonts (SIL OFL 1.1, only in `NetReporter.Fonts.Liberation`).
+SkiaSharp (MIT), YamlDotNet (MIT), ClosedXML (MIT),
+ZXing.Net (Apache 2.0, only when `NetReporter.Barcodes` is referenced),
+the Liberation fonts (SIL OFL 1.1, only in `NetReporter.Fonts.Liberation`) and
+Svg.Skia (MIT; it brings Svg.Custom under MS-PL, ExCSS and HarfBuzzSharp under MIT — only when `NetReporter.Images.Svg` is referenced).

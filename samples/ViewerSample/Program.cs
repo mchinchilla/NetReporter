@@ -4,11 +4,15 @@
 //   /embedded/{id}            the <netreporter-viewer> component inside the app's own layout
 using System.Net;
 using NetReporter.Core.Definition;
+using NetReporter.Images.Svg;
 using NetReporter.Templates;
 using NetReporter.Viewer;
 
 var builder = WebApplication.CreateBuilder(args);
 var app = builder.Build();
+
+// SVG images (opt-in package): without this an image element whose source is an SVG is skipped.
+SvgImages.Register();
 
 // id → (template, data). In a real ERP the data comes from the database, filtered by query parameters.
 var dir = Path.Combine(AppContext.BaseDirectory, "Reports");
@@ -26,8 +30,53 @@ var reports = new Dictionary<string, (string Yaml, string Json)>(StringComparer.
     ["codigos"] = ("barcodes-demo.yaml", "barcodes-demo-data.json"),
 };
 
+// A company logo uploaded as SVG, the way an ERP passes it: a data: URI in the data, bound to an image
+// element in the page header. The viewer shows it as a raster; the SVG itself is never served.
+const string logoReportId = "logo-svg";
+const string logoSvg = """
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 80" width="240" height="80">
+      <defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#2563eb"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs>
+      <rect x="4" y="12" width="56" height="56" rx="12" fill="url(#g)"/>
+      <path d="M20 52 L32 28 L44 52 Z" fill="#fff"/>
+      <text x="72" y="50" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="bold" fill="#0f172a">Acme S.A.</text>
+    </svg>
+    """;
+const string logoYaml = """
+    name: LogoSvg
+    title: "Logo SVG"
+    page: { size: Letter }
+    styles:
+      Default: { fontFamily: Arial, fontSize: 10 }
+      Title: { basedOn: Default, fontSize: 16, bold: true }
+    bands:
+      - kind: PageHeader
+        height: 70
+        elements:
+          - type: image
+            bounds: { x: 0, y: 0, width: 180, height: 60 }
+            source: "{{ $.metadata.logoDataUri }}"
+            fit: contain
+          - type: text
+            bounds: { x: 200, y: 20, width: 300, height: 20 }
+            style: Title
+            content: "{{ $.title }}"
+      - kind: Detail
+        height: 20
+        elements:
+          - type: text
+            bounds: { x: 0, y: 0, width: 400, height: 14 }
+            content: "The logo above is an SVG: PDF, XLSX and the ticket export carry it too."
+    """;
+var logoJson = System.Text.Json.JsonSerializer.Serialize(new
+{
+    title = "Report with an SVG logo",
+    metadata = new { logoDataUri = "data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(logoSvg)) },
+});
+
 app.MapNetReporterViewer("/reports", (request, _) =>
 {
+    if (request.ReportId.Equals(logoReportId, StringComparison.OrdinalIgnoreCase))
+        return ValueTask.FromResult<ReportDefinition?>(YamlReportLoader.Parse(logoYaml).Bind(logoJson));
     if (!reports.TryGetValue(request.ReportId, out var r)) return ValueTask.FromResult<ReportDefinition?>(null);
     var template = YamlReportLoader.Parse(File.ReadAllText(Path.Combine(dir, r.Yaml)));
     return ValueTask.FromResult<ReportDefinition?>(template.Bind(File.ReadAllText(Path.Combine(dir, r.Json))));
@@ -50,7 +99,7 @@ app.MapGet("/", () => Results.Content(Page("NetReporter Viewer — demo", $"""
     <main class="list">
       <h1>Reportes</h1>
       <table>
-        {string.Concat(reports.Keys.Select(id => $"""
+        {string.Concat(reports.Keys.Append(logoReportId).Select(id => $"""
         <tr><td>{id}</td>
             <td><a href="/reports/{id}">Página completa</a></td>
             <td><a href="/embedded/{id}">Embebido</a></td></tr>

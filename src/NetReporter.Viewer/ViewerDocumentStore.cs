@@ -25,7 +25,7 @@ internal sealed class ViewerDocument : IDisposable
     private readonly SvgWriterContext _svg;
     private readonly Lock _gate = new();
     private readonly Dictionary<byte[], int> _imageIndex = new(ReferenceEqualityComparer.Instance);
-    private readonly List<(byte[] Data, string? MimeHint)> _images = [];
+    private readonly List<(byte[] Data, string? MimeHint, double Width, double Height)> _images = [];
     private volatile string? _imagesUrl;
     private bool _disposed;
 
@@ -40,7 +40,7 @@ internal sealed class ViewerDocument : IDisposable
         foreach (var page in renderList.Pages)
             foreach (var cmd in page.Commands)
                 if (cmd is DrawImageCommand { Data.Length: > 0 } image && _imageIndex.TryAdd(image.Data, _images.Count))
-                    _images.Add((image.Data, image.MimeType));
+                    _images.Add((image.Data, image.MimeType, image.Bounds.Width, image.Bounds.Height));
 
         _svg = new SvgWriterContext(ResolveImageHref);
     }
@@ -66,9 +66,24 @@ internal sealed class ViewerDocument : IDisposable
     /// <summary>Distinct images of the document, in the order the pages reference them.</summary>
     public int ImageCount => _images.Count;
 
-    /// <summary>Bytes and declared MIME type of image <paramref name="index"/>, or null when out of range.</summary>
-    public (byte[] Data, string? MimeHint)? Image(int index) =>
-        index >= 0 && index < _images.Count ? _images[index] : null;
+    /// <summary>
+    /// What the image endpoint serves for image <paramref name="index"/>: exactly what a page would embed for it.
+    /// The original bytes when they are a raster format, or the PNG a registered decoder produced (SVG with
+    /// <c>NetReporter.Images.Svg</c>). Null when out of range or when nobody can read the image — the pages don't
+    /// reference it either, and bytes someone uploaded are never served as they came unless they decode as a raster.
+    /// </summary>
+    public (byte[] Content, string Mime)? ImageContent(int index)
+    {
+        if (index < 0 || index >= _images.Count) return null;
+        var (data, mimeHint, width, height) = _images[index];
+        lock (_gate)
+        {
+            if (!_disposed) return _svg.EncodedImage(data, mimeHint, width, height);
+        }
+        // Evicted while this request held it (same as RenderSvgPage).
+        using var context = new SvgWriterContext(ResolveImageHref);
+        return context.EncodedImage(data, mimeHint, width, height);
+    }
 
     /// <summary>
     /// Base URL of the image endpoint (<c>…/_doc/{token}/images</c>). Until it is set, pages embed images
