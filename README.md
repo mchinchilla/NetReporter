@@ -8,7 +8,7 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
 [![NuGet](https://img.shields.io/nuget/v/NetReporter?style=flat-square&logo=nuget&label=NuGet)](https://www.nuget.org/packages/NetReporter)
-[![Tests](https://img.shields.io/badge/tests-879%20passing-22c55e?style=flat-square&logo=xunit)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-884%20passing-22c55e?style=flat-square&logo=xunit)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square)](#-licenses)
 [![Status](https://img.shields.io/badge/status-production-22c55e?style=flat-square)](#-completed)
 
@@ -33,6 +33,7 @@
 
 ## 📚 Table of contents
 
+1. [What's new in 1.10](#-whats-new-in-110)
 1. [What's new in 1.9](#-whats-new-in-19)
 1. [What's new in 1.8](#-whats-new-in-18)
 2. [What's new in 1.7](#-whats-new-in-17)
@@ -63,6 +64,28 @@
 27. [Licenses](#-licenses)
 
 ---
+
+## 🆕 What's new in 1.10
+
+**Table cells and group headers that wrap** (`NetReporter.Core`, `NetReporter.Templates`).
+
+```yaml
+- type: table
+  rows: "$.lines"
+  groupBy: "$.description"
+  groupHeader: { height: 11, content: "{{ #group }}", wordWrap: true }   # a long product name takes two lines
+  columns:
+    - { header: "Description", binding: "$.description", width: 120, wordWrap: true }
+    - { header: "Amount",      binding: "$.amount",      width: 60,  align: right }
+```
+
+| Change | Detail |
+|---|---|
+| `wordWrap` on a column (`TableColumn<TRow>.WordWrap`) | The cell's text breaks by word (by character for a word wider than the cell) instead of being clipped, and **the row grows** to its tallest wrapped cell: padding + lines × line height, never below `rowHeight`. Backgrounds, row rules and separators take the grown height, the other cells keep their place at the top of the row, and a grown row that doesn't fit moves whole to the next page |
+| `wordWrap` on a group header (`GroupHeader.WordWrap`) | Same for the header: it grows instead of clipping, and keep-with-next counts its grown height |
+| Off by default | A cell or header that fits on one line is laid out **exactly** as without the flag (same commands), so turning it on only changes what used to be clipped. XLSX is semantic and ignores it: the cell has the whole text anyway. A template with `wordWrap` read by an older version still loads (unknown keys are ignored) and clips as before |
+
+No behavior changes: without `wordWrap` nothing moves.
 
 ## 🆕 What's new in 1.9
 
@@ -995,7 +1018,7 @@ Detail bands **without** tables never split: their elements are positioned relat
     - { header: "Tax",         binding: "= $.quantity * $.price * $$.taxRate", width: 60, format: "N2", align: right }
 ```
 
-A column's optional `style` is merged over the row style (e.g. a monospaced font for codes or amounts). A `binding` that starts with `=` is an [expression](#-expressions-dsl) evaluated per row: `$` is the row, `$$` is the data root.
+A column's optional `style` is merged over the row style (e.g. a monospaced font for codes or amounts). With `wordWrap: true` a column wraps its text and the row grows to fit, instead of clipping (also on `groupHeader`). A `binding` that starts with `=` is an [expression](#-expressions-dsl) evaluated per row: `$` is the row, `$$` is the data root.
 
 The table starts at the current flow position plus `bounds.y` — use it to leave room for a title above the table inside the same band.
 
@@ -1414,8 +1437,8 @@ dotnet test
 ┌─────────────────────────────────────┬───────┐
 │ Project                             │ Tests │
 ├─────────────────────────────────────┼───────┤
-│ NetReporter.Core.Tests              │  148  │
-│ NetReporter.Templates.Tests         │  237  │
+│ NetReporter.Core.Tests              │  152  │
+│ NetReporter.Templates.Tests         │  238  │
 │ NetReporter.Html.Tests              │   20  │
 │ NetReporter.Svg.Tests               │   88  │
 │ NetReporter.Pdf.Tests               │   18  │
@@ -1426,7 +1449,7 @@ dotnet test
 │ NetReporter.EscPos.Tests            │   50  │
 │ NetReporter.Images.Svg.Tests        │  168  │
 ├─────────────────────────────────────┼───────┤
-│ Total                               │  879  │
+│ Total                               │  884  │
 └─────────────────────────────────────┴───────┘
 ```
 
@@ -1510,7 +1533,7 @@ The Designer (UI) has no automated tests; its 1.1 features were verified manuall
 - [x] **Phase 9 (v1.5)** — Chart look: rounded bars (`barRadius`), rounded chart cards (`cornerRadius`), soft color scheme (`colorScheme: soft`) + Designer appearance block
 - [x] **Phase 10 (v1.6)** — Table orphan control (`minRowsBeforeBreak`) + `orphan-control` sample
 - [x] **Phase 11 (v1.9)** — SVG images (`NetReporter.Images.Svg`) behind a safety check, image converter for XLSX, XLSX export that survives unreadable images
-- [x] **Tests** — 879 passing tests across 11 projects
+- [x] **Tests** — 884 passing tests across 11 projects
 
 ---
 

@@ -440,36 +440,77 @@ public sealed class LayoutEngine
                 return fallback;
             }
 
+            // Lines of a cell or header that wraps: null when it doesn't wrap or fits on one line, so
+            // nothing changes for it (one command in the declared box, as before WordWrap existed).
+            IReadOnlyList<string>? WrappedLines(bool wrap, string text, ResolvedStyle style, double width)
+            {
+                if (!wrap || width <= 0 || string.IsNullOrEmpty(text)) return null;
+                var lines = _measurer.WrapLines(text, style, width);
+                return lines.Count > 1 ? lines : null;
+            }
+
+            // Height of a wrapped block: its padding plus its lines, never below the declared height.
+            double WrappedHeight(IReadOnlyList<string>? lines, ResolvedStyle style, double declared) =>
+                lines is null ? declared : Math.Max(declared, style.Padding.Vertical + lines.Count * _measurer.LineHeight(style));
+
+            void DrawLines(IReadOnlyList<string> lines, double x, double y, double width, ResolvedStyle style)
+            {
+                var lineHeight = _measurer.LineHeight(style);
+                for (var i = 0; i < lines.Count; i++)
+                    Add(new DrawTextCommand(new Rect(x, y + i * lineHeight, width, lineHeight), lines[i], style));
+            }
+
             void EmitRow(TRow row, int rowIndex)
             {
                 _cancellation.ThrowIfCancellationRequested();
                 var effectiveStyle = ResolveRowStyle(row, rowIndex);
+                ctx.CurrentRow = row;
+                ctx.RowIndex = rowIndex;
+
+                // The cells first: a column that wraps can make the row taller, and the row moves whole.
+                var cells = new (string Text, ResolvedStyle Style, IReadOnlyList<string>? Lines)[table.Columns.Count];
+                var rowHeight = table.RowHeight;
+                for (var i = 0; i < table.Columns.Count; i++)
+                {
+                    var col = table.Columns[i];
+                    var text = FormatValue(col.Binding.Evaluate(row), col.Format, report.Culture);
+                    var cellStyle = MergeColumnStyle(effectiveStyle, col) with { TextAlign = col.Align };
+                    var lines = WrappedLines(col.WordWrap, text, cellStyle, col.Width - cellStyle.Padding.Horizontal);
+                    cells[i] = (text, cellStyle, lines);
+                    rowHeight = Math.Max(rowHeight, WrappedHeight(lines, cellStyle, table.RowHeight));
+                }
+
+                EnsureSpace(rowHeight);
                 var colX = tableX;
 
                 // Full-row background: una sola banda de ancho completo (sin costuras entre celdas).
                 if (table.FullRowBackground && effectiveStyle.Background != Color.Transparent)
-                    Add(new DrawRectangleCommand(new Rect(tableX, _cursorY, tableWidth, table.RowHeight), effectiveStyle.Background, null));
+                    Add(new DrawRectangleCommand(new Rect(tableX, _cursorY, tableWidth, rowHeight), effectiveStyle.Background, null));
 
                 // Full-width top rule from the row style's Border.Top ("total over a rule").
                 if (effectiveStyle.Border?.Top is { } topRule)
                     Add(new DrawLineCommand(new Point(tableX, _cursorY), new Point(tableX + tableWidth, _cursorY), topRule.Thickness, topRule.Color));
 
-                ctx.CurrentRow = row;
-                ctx.RowIndex = rowIndex;
-                foreach (var col in table.Columns)
+                for (var i = 0; i < table.Columns.Count; i++)
                 {
-                    var value = col.Binding.Evaluate(row);
-                    var text = FormatValue(value, col.Format, report.Culture);
+                    var col = table.Columns[i];
+                    var (text, cellStyle, lines) = cells[i];
 
                     if (!table.FullRowBackground && effectiveStyle.Background != Color.Transparent)
-                        Add(new DrawRectangleCommand(new Rect(colX, _cursorY, col.Width, table.RowHeight), effectiveStyle.Background, null));
+                        Add(new DrawRectangleCommand(new Rect(colX, _cursorY, col.Width, rowHeight), effectiveStyle.Background, null));
 
-                    var cellStyle = MergeColumnStyle(effectiveStyle, col) with { TextAlign = col.Align };
-                    Add(new DrawTextCommand(
-                        new Rect(colX + cellStyle.Padding.Left, _cursorY + cellStyle.Padding.Top,
-                                 col.Width - cellStyle.Padding.Horizontal,
-                                 table.RowHeight - cellStyle.Padding.Vertical),
-                        text, cellStyle));
+                    if (lines is not null)
+                    {
+                        DrawLines(lines, colX + cellStyle.Padding.Left, _cursorY + cellStyle.Padding.Top, col.Width - cellStyle.Padding.Horizontal, cellStyle);
+                    }
+                    else
+                    {
+                        Add(new DrawTextCommand(
+                            new Rect(colX + cellStyle.Padding.Left, _cursorY + cellStyle.Padding.Top,
+                                     col.Width - cellStyle.Padding.Horizontal,
+                                     table.RowHeight - cellStyle.Padding.Vertical),
+                            text, cellStyle));
+                    }
 
                     colX += col.Width;
                 }
@@ -477,17 +518,17 @@ public sealed class LayoutEngine
                 // Full-width bottom rule from the row style's Border.Bottom (continuous, not per-cell).
                 if (effectiveStyle.Border?.Bottom is { } bottomRule)
                 {
-                    var ruleY = _cursorY + table.RowHeight;
+                    var ruleY = _cursorY + rowHeight;
                     Add(new DrawLineCommand(new Point(tableX, ruleY), new Point(tableX + tableWidth, ruleY), bottomRule.Thickness, bottomRule.Color));
                 }
 
                 // Optional full-width hairline at the bottom of the row (lined-ledger look).
                 if (table.RowSeparator is { } sep)
                 {
-                    var sepY = _cursorY + table.RowHeight;
+                    var sepY = _cursorY + rowHeight;
                     Add(new DrawLineCommand(new Point(tableX, sepY), new Point(tableX + tableWidth, sepY), sep.Thickness, sep.Color));
                 }
-                _cursorY += table.RowHeight;
+                _cursorY += rowHeight;
             }
 
             // Page-break check + repeat header si aplica.
@@ -506,18 +547,29 @@ public sealed class LayoutEngine
 
             void EmitGroupHeader(GroupHeader header)
             {
-                // Keep-with-next: un encabezado de grupo nunca queda huérfano al pie de la página.
-                EnsureSpace(header.Height + table.RowHeight);
                 var ghStyle = report.Styles.Resolve(header.Style);
-                if (ghStyle.Background != Color.Transparent)
-                    Add(new DrawRectangleCommand(new Rect(tableX, _cursorY, tableWidth, header.Height), ghStyle.Background, ghStyle.Border?.Bottom));
                 var content = header.Content.Evaluate(ctx);
-                Add(new DrawTextCommand(
-                    new Rect(tableX + ghStyle.Padding.Left, _cursorY + ghStyle.Padding.Top,
-                             tableWidth - ghStyle.Padding.Horizontal,
-                             header.Height - ghStyle.Padding.Vertical),
-                    content, ghStyle));
-                _cursorY += header.Height;
+                var lines = WrappedLines(header.WordWrap, content, ghStyle, tableWidth - ghStyle.Padding.Horizontal);
+                var height = WrappedHeight(lines, ghStyle, header.Height);
+
+                // Keep-with-next: un encabezado de grupo nunca queda huérfano al pie de la página.
+                EnsureSpace(height + table.RowHeight);
+                if (ghStyle.Background != Color.Transparent)
+                    Add(new DrawRectangleCommand(new Rect(tableX, _cursorY, tableWidth, height), ghStyle.Background, ghStyle.Border?.Bottom));
+                if (lines is not null)
+                {
+                    DrawLines(lines, tableX + ghStyle.Padding.Left, _cursorY + ghStyle.Padding.Top, tableWidth - ghStyle.Padding.Horizontal, ghStyle);
+                }
+                else
+                {
+                    Add(new DrawTextCommand(
+                        new Rect(tableX + ghStyle.Padding.Left, _cursorY + ghStyle.Padding.Top,
+                                 tableWidth - ghStyle.Padding.Horizontal,
+                                 header.Height - ghStyle.Padding.Vertical),
+                        content, ghStyle));
+                }
+
+                _cursorY += height;
             }
 
             // Fila de agregados: pie de grupo o resumen de la tabla. Celdas paralelas a las columnas.
@@ -586,11 +638,9 @@ public sealed class LayoutEngine
             {
                 if (level == levels.Count)
                 {
+                    // EmitRow makes room for the row's own height (taller when a column wraps).
                     foreach (var row in rows)
-                    {
-                        EnsureSpace(table.RowHeight);
                         EmitRow(row, globalRowIndex++);
-                    }
                     return;
                 }
 

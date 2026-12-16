@@ -8,7 +8,7 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
 [![NuGet](https://img.shields.io/nuget/v/NetReporter?style=flat-square&logo=nuget&label=NuGet)](https://www.nuget.org/packages/NetReporter)
-[![Tests](https://img.shields.io/badge/tests-879%20passing-22c55e?style=flat-square&logo=xunit)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-884%20passing-22c55e?style=flat-square&logo=xunit)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square)](#-licencias)
 [![Status](https://img.shields.io/badge/status-producción-22c55e?style=flat-square)](#-completado)
 
@@ -33,6 +33,7 @@
 
 ## 📚 Tabla de contenidos
 
+1. [Novedades de la 1.10](#-novedades-de-la-110)
 1. [Novedades de la 1.9](#-novedades-de-la-19)
 1. [Novedades de la 1.8](#-novedades-de-la-18)
 1. [Novedades de la 1.7](#-novedades-de-la-17)
@@ -63,6 +64,28 @@
 26. [Licencias](#-licencias)
 
 ---
+
+## 🆕 Novedades de la 1.10
+
+**Celdas de tabla y encabezados de grupo que se envuelven** (`NetReporter.Core`, `NetReporter.Templates`).
+
+```yaml
+- type: table
+  rows: "$.lineas"
+  groupBy: "$.descripcion"
+  groupHeader: { height: 11, content: "{{ #group }}", wordWrap: true }   # un nombre de producto largo ocupa dos renglones
+  columns:
+    - { header: "Descripción", binding: "$.descripcion", width: 120, wordWrap: true }
+    - { header: "Importe",     binding: "$.importe",     width: 60,  align: right }
+```
+
+| Cambio | Detalle |
+|---|---|
+| `wordWrap` en una columna (`TableColumn<TRow>.WordWrap`) | El texto de la celda se parte por palabra (por carácter si una palabra no cabe en la celda) en vez de recortarse, y **la fila crece** hasta su celda envuelta más alta: relleno + renglones × alto de renglón, nunca menos que `rowHeight`. Fondos, reglas y separadores toman el alto crecido, las demás celdas quedan arriba de la fila, y una fila crecida que no cabe pasa entera a la página siguiente |
+| `wordWrap` en un encabezado de grupo (`GroupHeader.WordWrap`) | Lo mismo para el encabezado: crece en vez de recortarse, y el keep-with-next cuenta su alto crecido |
+| Apagado por omisión | Una celda o un encabezado que cabe en un renglón se dibuja **exactamente** igual que sin la opción (los mismos comandos): encenderla sólo cambia lo que antes se recortaba. XLSX es semántico y la ignora: la celda ya tiene el texto entero. Una plantilla con `wordWrap` leída por una versión anterior carga igual (las claves desconocidas se ignoran) y recorta como antes |
+
+Sin cambios de comportamiento: sin `wordWrap` no se mueve nada.
 
 ## 🆕 Novedades de la 1.9
 
@@ -995,7 +1018,7 @@ Las bandas Detail **sin** tablas nunca se parten: sus elementos se posicionan re
     - { header: "ISV",         binding: "= $.cantidad * $.precio * $$.tasaIsv", width: 60, format: "N2", align: right }
 ```
 
-El `style` opcional de una columna se combina sobre el estilo de fila (p. ej. una fuente monoespaciada para códigos o montos). Un `binding` que empieza con `=` es una [expresión](#-expresiones-dsl) evaluada por fila: `$` es la fila, `$$` es la raíz de los datos.
+El `style` opcional de una columna se combina sobre el estilo de fila (p. ej. una fuente monoespaciada para códigos o montos). Con `wordWrap: true` una columna envuelve su texto y la fila crece para que quepa, en vez de recortarlo (también en `groupHeader`). Un `binding` que empieza con `=` es una [expresión](#-expresiones-dsl) evaluada por fila: `$` es la fila, `$$` es la raíz de los datos.
 
 La tabla empieza en la posición actual del flujo más `bounds.y` — úsalo para dejar espacio a un título arriba de la tabla dentro de la misma banda.
 
@@ -1399,8 +1422,8 @@ dotnet test
 ┌─────────────────────────────────────┬───────┐
 │ Proyecto                            │ Tests │
 ├─────────────────────────────────────┼───────┤
-│ NetReporter.Core.Tests              │  148  │
-│ NetReporter.Templates.Tests         │  237  │
+│ NetReporter.Core.Tests              │  152  │
+│ NetReporter.Templates.Tests         │  238  │
 │ NetReporter.Html.Tests              │   20  │
 │ NetReporter.Svg.Tests               │   88  │
 │ NetReporter.Pdf.Tests               │   18  │
@@ -1411,7 +1434,7 @@ dotnet test
 │ NetReporter.EscPos.Tests            │   50  │
 │ NetReporter.Images.Svg.Tests        │  168  │
 ├─────────────────────────────────────┼───────┤
-│ Total                               │  879  │
+│ Total                               │  884  │
 └─────────────────────────────────────┴───────┘
 ```
 
@@ -1495,7 +1518,7 @@ El Designer (UI) no tiene tests automatizados; sus features de la 1.1 se verific
 - [x] **Fase 9 (v1.5)** — Look de gráficos: barras redondeadas (`barRadius`), tarjeta redondeada (`cornerRadius`), esquema de color suave (`colorScheme: soft`) + bloque de apariencia en el Designer
 - [x] **Fase 10 (v1.6)** — Control de huérfanos en tablas (`minRowsBeforeBreak`) + sample `orphan-control`
 - [x] **Fase 11 (v1.9)** — Imágenes SVG (`NetReporter.Images.Svg`) tras una revisión de seguridad, conversor de imágenes para XLSX, exportación XLSX que sobrevive a imágenes ilegibles
-- [x] **Tests** — 879 tests verdes en 11 proyectos
+- [x] **Tests** — 884 tests verdes en 11 proyectos
 
 ---
 

@@ -234,6 +234,9 @@ public sealed class GroupHeaderYaml
     public double Height { get; set; } = 18;
     public string? Content { get; set; }
     public string? Style { get; set; }
+
+    /// <summary>Wraps the content instead of clipping it; the header grows to fit. Null = off.</summary>
+    public bool? WordWrap { get; set; }
 }
 
 public sealed class GroupFooterYaml
@@ -269,4 +272,7 @@ public sealed class TableColumnYaml
 
     /// <summary>Optional per-column style, merged over the row style (e.g. a mono font for code/amount).</summary>
     public string? Style { get; set; }
+
+    /// <summary>Wraps the cell's text instead of clipping it; the row grows to fit. Null = off.</summary>
+    public bool? WordWrap { get; set; }
 }

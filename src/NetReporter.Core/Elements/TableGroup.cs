@@ -89,6 +89,12 @@ public sealed record GroupHeader
     public required double Height { get; init; }
     public required IExpression<string> Content { get; init; }
     public StyleRef Style { get; init; } = new("GroupHeader");
+
+    /// <summary>
+    /// Wraps the content by word instead of clipping it, and the header grows to fit (never below
+    /// <see cref="Height"/>). A content that fits on one line is drawn exactly as without it. Off by default.
+    /// </summary>
+    public bool WordWrap { get; init; }
 }
 
 /// <summary>

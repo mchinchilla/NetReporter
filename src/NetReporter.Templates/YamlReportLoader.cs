@@ -434,7 +434,8 @@ public sealed class TemplateReport
     {
         Height = g.Height,
         Content = TemplateString.Compile(g.Content ?? string.Empty, data),
-        Style = g.Style is not null ? new StyleRef(g.Style) : new StyleRef("GroupHeader")
+        Style = g.Style is not null ? new StyleRef(g.Style) : new StyleRef("GroupHeader"),
+        WordWrap = g.WordWrap ?? false,
     };
 
     private static TableGroupLevel<JsonElement> BuildGroupLevel(GroupLevelYaml g, JsonElement data)
@@ -502,7 +503,10 @@ public sealed class TemplateReport
             c.Width,
             c.Format,
             align,
-            c.Style is not null ? new StyleRef(c.Style) : null);
+            c.Style is not null ? new StyleRef(c.Style) : null)
+        {
+            WordWrap = c.WordWrap ?? false,
+        };
     }
 
     private static LineElement BuildLine(ElementYaml e, Rect bounds, StyleRef style)

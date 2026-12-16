@@ -155,4 +155,12 @@ public sealed record TableColumn<TRow>(
     TextAlignment Align = TextAlignment.Left,
     // Optional per-column style: merged OVER the resolved row style for that cell (e.g. a mono font /
     // muted color for a code or amount column, regardless of the row's typed style). Null = inherit row.
-    StyleRef? Style = null);
+    StyleRef? Style = null)
+{
+    /// <summary>
+    /// Wraps the cell's text by word instead of clipping it, and the row grows to fit its longest
+    /// wrapped cell (never below <see cref="TableElement{TRow}.RowHeight"/>). A cell that fits on one
+    /// line is drawn exactly as without it. Off by default.
+    /// </summary>
+    public bool WordWrap { get; init; }
+}

@@ -200,6 +200,46 @@ public sealed class RoadmapFeaturesLoaderTests
     }
 
     [Fact]
+    public void TableWordWrap_OnColumnsAndGroupHeaders_IsRead()
+    {
+        var report = Load("""
+              - kind: Detail
+                height: 0
+                autoHeight: true
+                elements:
+                  - type: table
+                    bounds: { x: 0, y: 0, width: 300, height: 0 }
+                    rows: "$.ventas"
+                    columns:
+                      - { header: "Mes", binding: "$.mes", width: 100, wordWrap: true }
+                      - { header: "Total", binding: "$.total", width: 100 }
+                    groupBy: "$.region"
+                    groupHeader: { height: 16, content: "{{ #group }}", wordWrap: true }
+                    groups:
+                      - by: "$.cat"
+                        header: { height: 14, content: "{{ #group }}", wordWrap: true }
+            """);
+        var table = Assert.IsType<TableElement<System.Text.Json.JsonElement>>(report.Bands[0].Elements[0]);
+        Assert.Equal([true, false], table.Columns.Select(c => c.WordWrap));
+        Assert.True(table.GroupHeader!.WordWrap);
+        Assert.True(table.Groups![0].Header!.WordWrap);
+
+        // Left out, it is off.
+        var plain = Assert.IsType<TableElement<System.Text.Json.JsonElement>>(Load("""
+              - kind: Detail
+                height: 0
+                elements:
+                  - type: table
+                    rows: "$.ventas"
+                    columns: [ { header: "Mes", binding: "$.mes", width: 100 } ]
+                    groupBy: "$.region"
+                    groupHeader: { height: 16, content: "x" }
+            """).Bands[0].Elements[0]);
+        Assert.False(plain.Columns[0].WordWrap);
+        Assert.False(plain.GroupHeader!.WordWrap);
+    }
+
+    [Fact]
     public void BandFlags_PrintOnFirstAndLastPage_AreRead()
     {
         var report = Load("""

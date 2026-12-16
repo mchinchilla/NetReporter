@@ -17,6 +17,8 @@ web designer edits the templates, and an embeddable viewer shows them to the use
 Full documentation (English and Spanish), the YAML schema reference, fifteen sample templates and the
 visual web designer live on GitHub: <https://github.com/mchinchilla/NetReporter>
 
+**New in 1.10:** table columns and group headers take `wordWrap: true` (`TableColumn<TRow>.WordWrap`, `GroupHeader.WordWrap`): the text wraps instead of being clipped and the row grows to fit, moving whole to the next page when it doesn't. Off by default; text that fits on one line is laid out exactly as before.
+
 **New in 1.9:** SVG images. With the opt-in package `NetReporter.Images.Svg` and one `SvgImages.Register()` at startup, an `image` element whose source is an SVG (a company logo) is drawn in PDF, per-page SVG, ESC/POS and XLSX, as a raster made once per document. The SVG is treated as untrusted input: a file with external references, script, DTD entities or out-of-proportion content is skipped, and `SvgImages.Check(bytes)` tells an upload form why. An image a renderer cannot read never aborts the document any more — the XLSX export used to fail on SVG and ICO. Pass `new XlsxRenderOptions { ImageConverter = SkiaImages.Converter }` when you call `XlsxRenderer` yourself.
 
 **1.8:** CSV export of a report's first table (`CsvRenderer`), also in the viewer's download menu. **1.7:** viewer hooks for multi-tenant hosts.
