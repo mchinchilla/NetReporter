@@ -8,7 +8,7 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
 [![NuGet](https://img.shields.io/nuget/v/NetReporter?style=flat-square&logo=nuget&label=NuGet)](https://www.nuget.org/packages/NetReporter)
-[![Tests](https://img.shields.io/badge/tests-891%20passing-22c55e?style=flat-square&logo=xunit)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-895%20passing-22c55e?style=flat-square&logo=xunit)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square)](#-licencias)
 [![Status](https://img.shields.io/badge/status-producción-22c55e?style=flat-square)](#-completado)
 
@@ -78,7 +78,11 @@
 | `IsAotCompatible` en todos los paquetes | Los analizadores de trimming y AOT corren en cada compilación de las librerías, y cada ensamblado queda marcado como recortable |
 | Tipo público nuevo `NetReporter.Templates.Schema.ReportYamlContext` | Infraestructura del serializador generado, oculta en IntelliSense; no necesitas usarlo |
 
-Sin cambios de comportamiento: la salida es la misma con o sin AOT.
+AOT por sí mismo no cambia ninguna salida: es la misma con o sin AOT.
+
+### ⚠️ Cambios de comportamiento en la 1.11
+
+1. **PDF: las fuentes que traen bitmaps para tamaños chicos junto a sus contornos ahora se recortan.** Algunas fuentes de Microsoft incluyen bitmaps monocromos para tamaños chicos (tablas `EBDT`/`EBLC`) además de los contornos normales: Calibri, Cambria, Courier New (Regular), Lucida Console, MS Gothic, SimSun, y en macOS PT Sans. El recorte las trataba como fuentes de solo bitmaps y las embebía completas: en Windows, Calibri sumaba unos 1.6 MB a cada PDF que la usaba, y Courier New unos 800 KB. Ahora se recortan y se descartan los bitmaps, como ya pasaba con las tablas equivalentes de Apple (`bdat`/`bloc`); los visores de PDF dibujan los contornos. El texto se ve igual (mismos avances y contornos; las páginas se rasterizan idénticas) y los archivos pesan mucho menos: una página en Courier New Regular y Bold pasó de 426 KB a 48 KB. Una fuente que solo trae bitmaps (sin contornos para el texto usado) se sigue embebiendo completa.
 
 ## 🆕 Novedades de la 1.10
 
@@ -1354,7 +1358,7 @@ byte[] fast = new PdfRenderer(new PdfRendererOptions { ShareFontSubsets = true }
 
 `ShareFontSubsets` mantiene, por fuente, un único recorte con todos los glifos que el proceso ha usado hasta ahora, en vez de recortar y crear una tipografía nueva por documento. Los primeros documentos lo hacen crecer (cada uno de esos cuesta lo mismo que hoy); después deja de cambiar, desaparece el costo fijo por documento y el cache de glifos de Skia se mantiene caliente entre documentos, que es lo que importa cuando muchos hilos generan facturas a la vez. A cambio, el PDF embebe los glifos que haya usado cualquier documento anterior (sigue siendo un recorte pequeño, no la fuente de ~200 KB) y sus bytes dependen de lo que el proceso haya renderizado antes. Desactivado por defecto.
 
-Se recortan las fuentes TrueType (`.ttf` / `.ttc`); las CFF (`.otf`), variables o a color, y las que por licencia no permiten recorte, se embeben completas. Una imagen que aparece en varias páginas (un logo en el encabezado) se embebe una sola vez.
+Se recortan las fuentes TrueType (`.ttf` / `.ttc`), también las que traen bitmaps para tamaños chicos junto a sus contornos (Calibri, Courier New; los bitmaps se descartan); las CFF (`.otf`), variables o a color, las de solo bitmaps y las que por licencia no permiten recorte, se embeben completas. Una imagen que aparece en varias páginas (un logo en el encabezado) se embebe una sola vez.
 
 Renderizar desde varios hilos a la vez es seguro y escala: las fuentes, las imágenes decodificadas y las pinturas se cachean por documento (`SkiaPaintCache`), los avances de los glifos salen de una tabla compartida por el proceso (`GlyphAdvances`) y el texto se dibuja como glifos ya posicionados, así que ni medir ni colocar texto pasa por el lock global del strike cache de Skia.
 
@@ -1478,7 +1482,7 @@ dotnet test
 │ NetReporter.Templates.Tests         │  238  │
 │ NetReporter.Html.Tests              │   20  │
 │ NetReporter.Svg.Tests               │   88  │
-│ NetReporter.Pdf.Tests               │   18  │
+│ NetReporter.Pdf.Tests               │   22  │
 │ NetReporter.Xlsx.Tests              │   25  │
 │ NetReporter.Barcodes.Tests          │   14  │
 │ NetReporter.Viewer.Tests            │   71  │
@@ -1486,7 +1490,7 @@ dotnet test
 │ NetReporter.EscPos.Tests            │   50  │
 │ NetReporter.Images.Svg.Tests        │  168  │
 ├─────────────────────────────────────┼───────┤
-│ Total                               │  891  │
+│ Total                               │  895  │
 └─────────────────────────────────────┴───────┘
 ```
 
@@ -1571,7 +1575,7 @@ El Designer (UI) no tiene tests automatizados; sus features de la 1.1 se verific
 - [x] **Fase 9 (v1.5)** — Look de gráficos: barras redondeadas (`barRadius`), tarjeta redondeada (`cornerRadius`), esquema de color suave (`colorScheme: soft`) + bloque de apariencia en el Designer
 - [x] **Fase 10 (v1.6)** — Control de huérfanos en tablas (`minRowsBeforeBreak`) + sample `orphan-control`
 - [x] **Fase 11 (v1.9)** — Imágenes SVG (`NetReporter.Images.Svg`) tras una revisión de seguridad, conversor de imágenes para XLSX, exportación XLSX que sobrevive a imágenes ilegibles
-- [x] **Tests** — 891 tests verdes en 11 proyectos
+- [x] **Tests** — 895 tests verdes en 11 proyectos
 
 ---
 

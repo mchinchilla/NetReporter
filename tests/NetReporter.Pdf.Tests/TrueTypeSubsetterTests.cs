@@ -120,6 +120,49 @@ public sealed class TrueTypeSubsetterTests
         Assert.Null(TrueTypeSubsetter.Subset(font, 0, [1]));
     }
 
+    [Theory]
+    [InlineData("EBDT")]   // Microsoft: Calibri, Courier New, MS Gothic…
+    [InlineData("bdat")]   // Apple: Geneva, Monaco…
+    public void Subset_OutlinesWithSmallSizeBitmaps_SubsetsAndDropsTheBitmaps(string tag)
+    {
+        var font = WithBitmapTable(tag);
+        using var original = Load(font);
+        var glyphs = GlyphsOf(original, Sample);
+
+        var bytes = TrueTypeSubsetter.Subset(font, 0, glyphs);
+
+        Assert.NotNull(bytes);
+        Assert.True(bytes.Length < font.Length / 4, $"subset de {bytes.Length} b sobre {font.Length} b");
+        Assert.Throws<InvalidOperationException>(() => FindTable(bytes, tag));
+        using var subset = Load(bytes);
+        Assert.True(FontSubsetPlan.SameAdvances(original, subset, glyphs));
+    }
+
+    [Theory]
+    [InlineData("EBDT")]
+    [InlineData("bdat")]
+    public void Subset_BitmapsAndNoRequestedGlyphWithAnOutline_ReturnsNull(string tag)
+    {
+        // Lo que se ve de una fuente de solo bitmaps: glifos sin contorno en glyf.
+        var font = WithBitmapTable(tag);
+        using var original = Load(font);
+
+        Assert.Null(TrueTypeSubsetter.Subset(font, 0, GlyphsOf(original, "   ")));
+        Assert.NotNull(TrueTypeSubsetter.Subset(Lato, 0, GlyphsOf(original, "   ")));
+    }
+
+    // Lato con una tabla de bitmaps: se renombra GPOS, que el recorte descarta igual.
+    private static byte[] WithBitmapTable(string tag)
+    {
+        var font = (byte[])Lato.Clone();
+        int numTables = BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4));
+        var gpos = BinaryPrimitives.ReadUInt32BigEndian(Encoding.ASCII.GetBytes("GPOS"));
+        for (var i = 0; i < numTables; i++)
+            if (BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(12 + 16 * i)) == gpos)
+                Encoding.ASCII.GetBytes(tag).CopyTo(font, 12 + 16 * i);
+        return font;
+    }
+
     [Fact]
     public void Subset_TruncatedFont_ReturnsNull() =>
         Assert.Null(TrueTypeSubsetter.Subset(Lato.AsSpan(0, Lato.Length / 2), 0, [1]));

@@ -12,8 +12,14 @@ namespace NetReporter.Pdf;
 /// los mismos avances que en la fuente original, que es con la que se midió el layout.
 /// </para>
 /// Devuelve <c>null</c> cuando no puede (o no debe) recortar: contornos CFF (.otf), fuentes
-/// variables, glifos a color o bitmap, licencias que prohíben recortar o datos inesperados.
-/// En esos casos se embebe la fuente completa, como hacía Skia por sí solo.
+/// variables, glifos a color, fuentes que solo traen bitmaps, licencias que prohíben recortar o
+/// datos inesperados. En esos casos se embebe la fuente completa, como hacía Skia por sí solo.
+/// <para>
+/// Los bitmaps monocromos para tamaños chicos (<c>EBDT</c>/<c>EBLC</c>, y sus equivalentes de Apple
+/// <c>bdat</c>/<c>bloc</c>) que acompañan a los contornos se descartan: un visor PDF dibuja los
+/// contornos. Los traen Calibri, Cambria, Courier New, Lucida Console, MS Gothic o SimSun, que antes
+/// se embebían completas (Calibri: 1.6 MB por variante).
+/// </para>
 /// </summary>
 internal static class TrueTypeSubsetter
 {
@@ -38,9 +44,13 @@ internal static class TrueTypeSubsetter
         Tag("cvt "), Tag("fpgm"), Tag("prep"), Tag("gasp"), Glyf, Loca
     ];
 
-    // Variaciones y glifos a color/bitmap: recortar glyf cambiaría cómo se ven.
+    // Variaciones y glifos a color: recortar glyf cambiaría cómo se ven.
     private static readonly uint[] UnsupportedTables =
-        [Tag("fvar"), Tag("gvar"), Tag("COLR"), Tag("sbix"), Tag("CBDT"), Tag("EBDT"), Tag("SVG ")];
+        [Tag("fvar"), Tag("gvar"), Tag("COLR"), Tag("sbix"), Tag("CBDT"), Tag("SVG ")];
+
+    // Bitmaps monocromos para tamaños chicos. No se copian al recorte (no están en KeptTables);
+    // solo sirven para reconocer una fuente de solo bitmaps (ver Subset).
+    private static readonly uint[] BitmapTables = [Tag("EBDT"), Tag("bdat")];
 
     // Flags de un componente de glifo compuesto (spec OpenType, tabla glyf).
     private const ushort ArgsAreWords = 0x0001;
@@ -99,7 +109,15 @@ internal static class TrueTypeSubsetter
         var offsets = ReadLoca(font.Slice(loca.Offset, loca.Length), numGlyphs, longLoca, glyfData.Length);
         if (offsets is null) return null;
 
-        var keep = CollectGlyphs(glyfData, offsets, glyphs);
+        var requested = glyphs as IReadOnlyCollection<ushort> ?? [.. glyphs];
+
+        // Una fuente de solo bitmaps puede traer glyf con todos los glifos vacíos: sin sus bitmaps
+        // el texto desaparecería del PDF. Si ninguno de los glifos pedidos tiene contorno, se
+        // embebe completa como antes.
+        if (BitmapTables.Any(tables.ContainsKey) && !AnyOutline(offsets, requested))
+            return null;
+
+        var keep = CollectGlyphs(glyfData, offsets, requested);
         if (keep is null) return null;
 
         var output = new List<(uint Tag, byte[] Data)>();
@@ -161,6 +179,14 @@ internal static class TrueTypeSubsetter
             offsets[i] = (int)offset;
         }
         return offsets;
+    }
+
+    private static bool AnyOutline(int[] offsets, IEnumerable<ushort> glyphs)
+    {
+        foreach (var glyph in glyphs)
+            if (glyph != 0 && glyph < offsets.Length - 1 && offsets[glyph + 1] > offsets[glyph])
+                return true;
+        return false;
     }
 
     /// <summary>Glifos pedidos + .notdef + todos los componentes de los compuestos (p. ej. "Á" = "A" + "´").</summary>
