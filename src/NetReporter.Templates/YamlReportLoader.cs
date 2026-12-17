@@ -10,7 +10,6 @@ using NetReporter.Core.Styles;
 using NetReporter.Templates.Binding;
 using NetReporter.Templates.Schema;
 using YamlDotNet.Serialization;
-using YamlDotNet.Serialization.NamingConventions;
 
 namespace NetReporter.Templates;
 
@@ -21,10 +20,7 @@ namespace NetReporter.Templates;
 /// </summary>
 public static class YamlReportLoader
 {
-    private static readonly IDeserializer s_deserializer = new DeserializerBuilder()
-        .WithNamingConvention(CamelCaseNamingConvention.Instance)
-        .IgnoreUnmatchedProperties()
-        .Build();
+    private static readonly IDeserializer s_deserializer = ReportYamlSerialization.Deserializer;
 
     public static TemplateReport Load(string path)
     {

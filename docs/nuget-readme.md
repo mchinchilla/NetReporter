@@ -231,6 +231,11 @@ if (status.ReadyToPrint)
   included. The SVG is drawn as a raster (300 dpi of the element's box, up to 2048 px). `Register()` also turns off,
   process-wide, the reader's loading of external files (`Svg.SvgDocument.ResolveExternal*` = `None`), which matters
   if the application uses Svg.Skia or SVG.NET for something else.
+- Native AOT and trimming: every package is `IsAotCompatible` (YAML and the viewer's JSON use source generation),
+  verified with Native AOT publishes on macOS arm64, Linux arm64/x64 and Windows arm64/x64. Deploy the whole publish folder:
+  SkiaSharp's native library (and HarfBuzzSharp's, with `NetReporter.Images.Svg`) sits next to the executable.
+  ClosedXML, behind `NetReporter.Xlsx`, still reports one trim warning of its own (`IL2104`) when publishing.
+  [Details](https://github.com/mchinchilla/NetReporter#-native-aot-and-trimming).
 - `LayoutEngine.Layout`, `PdfRenderer.Render`, `SvgRenderer.Render` and `HtmlRenderer.Render` accept a
   `CancellationToken` (e.g. `HttpContext.RequestAborted`).
 

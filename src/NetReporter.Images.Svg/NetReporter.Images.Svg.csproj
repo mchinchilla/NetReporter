@@ -7,7 +7,7 @@
   <ItemGroup>
     <!-- Lector de SVG sobre SkiaSharp (MIT). Trae Svg.Custom (MS-PL), ExCSS y HarfBuzzSharp con sus
          nativos; por eso vive en un paquete aparte y no en el meta-paquete. -->
-    <PackageReference Include="Svg.Skia" Version="5.2.3" />
+    <PackageReference Include="Svg.Skia" Version="5.2.5" />
   </ItemGroup>
 
   <ItemGroup>

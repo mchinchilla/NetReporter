@@ -23,6 +23,14 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
 
+    <!-- Every library is Native AOT / trimming compatible: the trim, AOT and single-file analyzers run
+         on each build and, with TreatWarningsAsErrors, any reflection or dynamic code that is not
+         annotated fails it. YAML goes through ReportYamlContext (YamlDotNet static context) and the
+         viewer's JSON through ViewerJsonContext (System.Text.Json source generation).
+         Verified with Native AOT publishes on macOS arm64, Linux arm64 and Linux x64. A project that
+         cannot be (Windows Forms) opts out in its own csproj. -->
+    <IsAotCompatible>true</IsAotCompatible>
+
     <!-- Ship XML docs for IntelliSense; members without a /// comment are allowed (CS1591) -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>

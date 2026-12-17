@@ -356,21 +356,14 @@ public static class ViewerEndpointExtensions
         /// JSON <c>{"error": code}</c>: 404 <c>no-printer</c>, 409 <c>paper-end</c>/<c>cover-open</c>/<c>offline</c>/<c>error</c>
         /// (status check), 502 <c>unreachable</c> (connection/timeout), 500 <c>failed</c>.
         /// </summary>
-        /// <summary>Printer and ticket settings a browser may send (JSON body) when <see cref="ViewerEscPosOptions.AllowClientSettings"/> is on.</summary>
-        private sealed record ClientPrinterSettings(
-            string? Host, int? Port, string? Paper, string? Cut, int? Feed, bool? Drawer, int? DrawerPin, string? Dithering, int? Threshold, int? Copies)
-        {
-            public bool HasPrinter => !string.IsNullOrWhiteSpace(Host);
-        }
-
         private static async Task<ClientPrinterSettings?> ReadClientSettings(HttpContext ctx, CancellationToken aborted)
         {
             if (ctx.Request.ContentLength is 0 or null && !ctx.Request.HasJsonContentType()) return null;
             if (!ctx.Request.HasJsonContentType()) return null;
             try
             {
-                return await JsonSerializer.DeserializeAsync<ClientPrinterSettings>(ctx.Request.Body,
-                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true }, aborted).ConfigureAwait(false);
+                return await JsonSerializer.DeserializeAsync(ctx.Request.Body,
+                    ViewerJsonContext.Default.ClientPrinterSettings, aborted).ConfigureAwait(false);
             }
             catch (JsonException)
             {

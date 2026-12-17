@@ -127,6 +127,44 @@ public sealed class ViewerClientPrinterTests : IAsyncLifetime
         Assert.Equal(new EscPosRenderer(EscPosRendererOptions.ForRoll58()).Render(layout), sent);
     }
 
+    [Fact]
+    public async Task Print_ReadsTheSettings_CaseInsensitively()
+    {
+        FakePrinter.Created.Clear();
+        var doc = await Open("/client");
+
+        using var body = new StringContent("""{"HOST":"192.168.1.20","Port":9100,"PAPER":"58"}""", System.Text.Encoding.UTF8, "application/json");
+        using var res = await _client.PostAsync(Str(doc, "printer"), body);
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var printer = Assert.Single(FakePrinter.Created);
+        Assert.Equal("192.168.1.20", printer.Options.Host);
+        Assert.Equal(9100, printer.Options.Port);
+        var layout = new LayoutEngine().Layout(Ticket);
+        Assert.Equal(new EscPosRenderer(EscPosRendererOptions.ForRoll58()).Render(layout), Assert.Single(printer.Sent));
+    }
+
+    /// <summary>A body that is not a settings object reads as "no browser printer", never as a 500.</summary>
+    [Theory]
+    [InlineData("""{ "host": """)]
+    [InlineData("""{"host":"192.168.1.20","port":"9100"}""")]
+    [InlineData("""{"host":"192.168.1.20","port":99999999999}""")]
+    [InlineData("[1, 2]")]
+    [InlineData("\"192.168.1.20\"")]
+    [InlineData("null")]
+    public async Task Print_TreatsAnUnreadableBody_AsNoBrowserPrinter(string json)
+    {
+        FakePrinter.Created.Clear();
+        var doc = await Open("/client");
+
+        using var body = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+        using var res = await _client.PostAsync(Str(doc, "printer"), body);
+
+        Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
+        Assert.Equal("no-printer", JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement.GetProperty("error").GetString());
+        Assert.Empty(FakePrinter.Created);
+    }
+
     [Theory]
     [InlineData("8.8.8.8", 9100)]
     [InlineData("printer.local", 9100)]

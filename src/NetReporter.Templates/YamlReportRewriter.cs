@@ -1,6 +1,5 @@
 using NetReporter.Templates.Schema;
 using YamlDotNet.Serialization;
-using YamlDotNet.Serialization.NamingConventions;
 
 namespace NetReporter.Templates;
 
@@ -10,15 +9,8 @@ namespace NetReporter.Templates;
 /// </summary>
 public static class YamlReportRewriter
 {
-    private static readonly IDeserializer s_deserializer = new DeserializerBuilder()
-        .WithNamingConvention(CamelCaseNamingConvention.Instance)
-        .IgnoreUnmatchedProperties()
-        .Build();
-
-    private static readonly ISerializer s_serializer = new SerializerBuilder()
-        .WithNamingConvention(CamelCaseNamingConvention.Instance)
-        .ConfigureDefaultValuesHandling(DefaultValuesHandling.OmitNull)
-        .Build();
+    private static readonly IDeserializer s_deserializer = ReportYamlSerialization.Deserializer;
+    private static readonly ISerializer s_serializer = ReportYamlSerialization.Serializer;
 
     /// <summary>
     /// Aplica un delta (dx, dy) al <c>bounds</c> del elemento identificado por <paramref name="path"/>

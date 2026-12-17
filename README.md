@@ -8,7 +8,7 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
 [![NuGet](https://img.shields.io/nuget/v/NetReporter?style=flat-square&logo=nuget&label=NuGet)](https://www.nuget.org/packages/NetReporter)
-[![Tests](https://img.shields.io/badge/tests-884%20passing-22c55e?style=flat-square&logo=xunit)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-891%20passing-22c55e?style=flat-square&logo=xunit)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square)](#-licenses)
 [![Status](https://img.shields.io/badge/status-production-22c55e?style=flat-square)](#-completed)
 
@@ -33,6 +33,7 @@
 
 ## 📚 Table of contents
 
+1. [What's new in 1.11](#-whats-new-in-111)
 1. [What's new in 1.10](#-whats-new-in-110)
 1. [What's new in 1.9](#-whats-new-in-19)
 1. [What's new in 1.8](#-whats-new-in-18)
@@ -49,6 +50,7 @@
 12. [Tech stack](#️-tech-stack)
 13. [Repository layout](#-repository-layout)
 14. [Quick start](#-quick-start)
+14. [Native AOT and trimming](#-native-aot-and-trimming)
 15. [Visual designer](#-visual-designer)
 16. [Report viewer](#️-report-viewer-netreporterviewer)
 17. [ESC/POS thermal printers](#-escpos-thermal-printers-netreporterescpos)
@@ -64,6 +66,19 @@
 27. [Licenses](#-licenses)
 
 ---
+
+## 🆕 What's new in 1.11
+
+**Native AOT and trimming** (every package). Apps published with `PublishAot` or `PublishTrimmed` can use NetReporter, YAML templates and the viewer included. See [Native AOT and trimming](#-native-aot-and-trimming).
+
+| Change | Detail |
+|---|---|
+| YAML without reflection (`NetReporter.Templates`) | Templates are read and rewritten through a YamlDotNet static context generated at build time (`ReportYamlContext`) instead of reflection. Same YAML in, same YAML out: the rewriter's output is byte-for-byte equal on every sample template and edge case |
+| Viewer JSON without reflection (`NetReporter.Viewer`) | The printer settings the browser sends are read with System.Text.Json source generation. Same rules as before: case-insensitive names, and a body that can't be read means "no browser printer" |
+| `IsAotCompatible` on every package | The trim and AOT analyzers run on every build of the libraries, and each assembly is marked trimmable |
+| New public type `NetReporter.Templates.Schema.ReportYamlContext` | Infrastructure for the generated serializer, hidden from IntelliSense; you don't need to use it |
+
+No behavior changes: the output is the same with or without AOT.
 
 ## 🆕 What's new in 1.10
 
@@ -362,6 +377,7 @@ NetReporter splits the report into four layers with clear interfaces. **The temp
 - 📋 **Typed tables** — `TableElement<TRow>` with typed columns, alignment, per-column format and style, and computed columns (`binding: "= $.qty * $.price"`)
 - 🗂️ **Table styling** — outer border with rounded corners ("card"), header rule, row separators, typed row styles (section / subtotal / total), full-row backgrounds, side-by-side tables
 - ⬜ **Rounded rectangles** — `cornerRadius` with per-corner control (`top`, `bottom`, `topLeft`, …) to stack bands into a single card
+- 🚀 **Native AOT and trimming** — every package is `IsAotCompatible`; YAML and the viewer's JSON use source generation ([details](#-native-aot-and-trimming))
 
 ### YAML templates
 - 📝 **Declarative schema** — page, styles, bands, elements
@@ -649,6 +665,42 @@ dotnet run --project tools/NetReporter.Designer
 dotnet run --project samples/ViewerSample
 # → http://localhost:5297
 ```
+
+---
+
+## ⚡ Native AOT and trimming
+
+Since 1.11 every package is marked `IsAotCompatible`, so an application that uses NetReporter can be published with Native AOT (or just trimmed):
+
+```xml
+<PropertyGroup>
+  <PublishAot>true</PublishAot>
+</PropertyGroup>
+```
+
+```bash
+dotnet publish -c Release -r linux-x64     # or linux-arm64, osx-arm64, …
+```
+
+There is nothing else to configure: YAML templates, JSON data, the expression DSL, every renderer, barcodes, SVG images and the viewer's endpoints need no `rd.xml`, `DynamicDependency` or trimmer roots. YAML and the viewer's JSON go through source generation; the rest never used reflection.
+
+What to keep in mind:
+
+- **Deploy the whole publish folder**, not only the executable. SkiaSharp's native library (`libSkiaSharp.so` / `.dylib` / `.dll`) is copied next to it, and `libHarfBuzzSharp` too when you use `NetReporter.Images.Svg`. On Linux the host still needs `libfontconfig1` (and `fonts-liberation`), exactly as without AOT.
+- **XLSX**: ClosedXML, the library behind `NetReporter.Xlsx`, reports one trim warning of its own when you publish (`IL2104`, from `IL2090` in `DescribedEnumParser`). XLSX export worked in every Native AOT run below, but the warning is inside ClosedXML and NetReporter can't remove it. If you don't export XLSX, reference the individual packages instead of the `NetReporter` meta-package, which includes it.
+- **Your own types**: if your application deserializes its own JSON or YAML, use source generation there too (`JsonSerializerContext`, YamlDotNet's static context).
+
+**How it is verified.** Native AOT publishes on macOS arm64, Linux arm64 and x64 (Ubuntu 24.04, `fonts-liberation`) and Windows 11 arm64 and x64 (x64 emulated on arm64; MSVC from Visual Studio 2026), compared with the same code running on the JIT:
+
+| Check | Result |
+|---|---|
+| Every sample template → PDF, XLSX, SVG, HTML and ESC/POS, plus the YAML rewriter | Renders; rewriter output identical to the JIT |
+| 274 rewriter outputs: moves, copy/paste, duplicate, add/delete, invalid YAML and clipboards | Byte-for-byte equal to the JIT, error messages included |
+| Viewer: open, pages, images, every export, print / printer status / cash drawer with valid and malformed printer settings | Same responses as the JIT |
+| SVG image tests (168: safety check, outputs, viewer) | All pass |
+| Stack used to read the deepest SVG the safety check accepts | At most 104 KB under AOT (112 KB under the JIT, Windows x64), well inside the 256 KB the limits are tested against |
+
+On Windows, Native AOT needs the MSVC linker and the Windows SDK (Visual Studio's *Desktop development with C++* workload), as for any Native AOT app.
 
 ---
 
@@ -1444,12 +1496,12 @@ dotnet test
 │ NetReporter.Pdf.Tests               │   18  │
 │ NetReporter.Xlsx.Tests              │   25  │
 │ NetReporter.Barcodes.Tests          │   14  │
-│ NetReporter.Viewer.Tests            │   64  │
+│ NetReporter.Viewer.Tests            │   71  │
 │ NetReporter.Viewer.Desktop.Tests    │   47  │
 │ NetReporter.EscPos.Tests            │   50  │
 │ NetReporter.Images.Svg.Tests        │  168  │
 ├─────────────────────────────────────┼───────┤
-│ Total                               │  884  │
+│ Total                               │  891  │
 └─────────────────────────────────────┴───────┘
 ```
 
@@ -1483,6 +1535,7 @@ The Designer (UI) has no automated tests; its 1.1 features were verified manuall
 | **XLSX: charts** | ⚠️ | Exported as data tables (ClosedXML has no chart API); insert an Excel chart over the table if needed |
 | **PDF: CFF (`.otf`), variable and color fonts** | ⚠️ | Embedded whole instead of subset (larger PDFs); prefer TrueType (`.ttf`) fonts |
 | **SVG images** | ⚠️ | Opt-in (`NetReporter.Images.Svg`) and drawn as a raster (300 dpi of the element's box, up to 2048 px), not as vectors. The check is strict on purpose and a rejected SVG is skipped: files saved by Illustrator with *Preserve Illustrator Editing Capabilities* (they declare DTD entities — export as plain SVG instead), SVG fonts, CSS variables and selectors beyond `element`, `.class`, `#id` and one descendant/child, references to an id that does not exist, turbulence / morphology / lighting filters, more than ~15 primitives in one filter, animations. Validate uploads with `SvgImages.Check`. The check bounds the amplifiers we know of (it is not a sandbox and gives no hard time limit): a document at the limits takes a few seconds (up to ~3 s measured on one core), once per document |
+| **Native AOT: XLSX** | ⚠️ | ClosedXML reports one trim warning of its own when publishing (`IL2104` / `IL2090`). XLSX worked in every AOT test run; if you don't export XLSX, reference the individual packages instead of the `NetReporter` meta-package ([details](#-native-aot-and-trimming)) |
 
 ### Documented technical debt
 
@@ -1533,7 +1586,7 @@ The Designer (UI) has no automated tests; its 1.1 features were verified manuall
 - [x] **Phase 9 (v1.5)** — Chart look: rounded bars (`barRadius`), rounded chart cards (`cornerRadius`), soft color scheme (`colorScheme: soft`) + Designer appearance block
 - [x] **Phase 10 (v1.6)** — Table orphan control (`minRowsBeforeBreak`) + `orphan-control` sample
 - [x] **Phase 11 (v1.9)** — SVG images (`NetReporter.Images.Svg`) behind a safety check, image converter for XLSX, XLSX export that survives unreadable images
-- [x] **Tests** — 884 passing tests across 11 projects
+- [x] **Tests** — 891 passing tests across 11 projects
 
 ---
 

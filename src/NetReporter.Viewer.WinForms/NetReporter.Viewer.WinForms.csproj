@@ -13,6 +13,9 @@
     <PackageTags>$(PackageTags);viewer;desktop;winforms</PackageTags>
     <!-- Not published until it has been tried on Windows -->
     <IsPackable>false</IsPackable>
+    <!-- Windows Forms itself supports neither trimming nor Native AOT: don't claim it here, even
+         though this project's own code passes the analyzers (src/Directory.Build.props turns them on). -->
+    <IsAotCompatible>false</IsAotCompatible>
   </PropertyGroup>
 
   <ItemGroup>
