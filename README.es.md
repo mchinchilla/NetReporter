@@ -8,7 +8,7 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
 [![NuGet](https://img.shields.io/nuget/v/NetReporter?style=flat-square&logo=nuget&label=NuGet)](https://www.nuget.org/packages/NetReporter)
-[![Tests](https://img.shields.io/badge/tests-895%20passing-22c55e?style=flat-square&logo=xunit)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-915%20passing-22c55e?style=flat-square&logo=xunit)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square)](#-licencias)
 [![Status](https://img.shields.io/badge/status-producción-22c55e?style=flat-square)](#-completado)
 
@@ -83,6 +83,14 @@ AOT por sí mismo no cambia ninguna salida: es la misma con o sin AOT.
 ### ⚠️ Cambios de comportamiento en la 1.11
 
 1. **PDF: las fuentes que traen bitmaps para tamaños chicos junto a sus contornos ahora se recortan.** Algunas fuentes de Microsoft incluyen bitmaps monocromos para tamaños chicos (tablas `EBDT`/`EBLC`) además de los contornos normales: Calibri, Cambria, Courier New (Regular), Lucida Console, MS Gothic, SimSun, y en macOS PT Sans. El recorte las trataba como fuentes de solo bitmaps y las embebía completas: en Windows, Calibri sumaba unos 1.6 MB a cada PDF que la usaba, y Courier New unos 800 KB. Ahora se recortan y se descartan los bitmaps, como ya pasaba con las tablas equivalentes de Apple (`bdat`/`bloc`); los visores de PDF dibujan los contornos. El texto se ve igual (mismos avances y contornos; las páginas se rasterizan idénticas) y los archivos pesan mucho menos: una página en Courier New Regular y Bold pasó de 426 KB a 48 KB. Una fuente que solo trae bitmaps (sin contornos para el texto usado) se sigue embebiendo completa.
+
+### ⚠️ Cambios de comportamiento en la 1.11.1
+
+1. **Una fuente que falta ya no cae en una tipografía de otra clase.** Cuando el host no tenía la familia pedida, ni su equivalente métrico, ni el genérico, se usaba la fuente por defecto del sistema, fuera cual fuera. Dos casos salían mal:
+   - **Linux con `SkiaSharp.NativeAssets.Linux.NoDependencies` y fuentes en `/usr/share/fonts`** (por ejemplo `fonts-liberation`), sin `LiberationFonts.Register()`: ese native lee la carpeta sin fontconfig, así que nadie asocia Arial o `sans-serif` a Liberation Sans, y su fuente por defecto es Liberation Mono. **Todo texto en Helvetica, Arial o sans-serif salía en monoespaciada**, más ancho, con otros saltos de línea y sin ningún error. Ahora resuelven a Liberation Sans, Courier a Liberation Mono y Times a Liberation Serif: las mismas fuentes, y los mismos PDF, que en un host con fontconfig.
+   - **macOS y Windows: una familia monoespaciada o serif que no está instalada** (`Consolas` o `Fira Mono` en un Mac, `monospace`, `serif`) salía en la sans por defecto (Helvetica). Ahora recibe Courier New o Times New Roman.
+
+   La resolución prueba además Liberation Sans/Mono/Serif como equivalentes métricos de Arial/Courier New/Times New Roman, y solo acepta pronto la fuente por defecto cuando es de la clase pedida. Una familia sans-serif que no está instalada sigue recibiendo la fuente por defecto, y las familias instaladas y los hosts con fontconfig resuelven igual que antes (todas las plantillas de ejemplo dan exactamente los mismos bytes en macOS y en Linux con fontconfig).
 
 ## 🆕 Novedades de la 1.10
 
@@ -1481,7 +1489,7 @@ dotnet test
 │ NetReporter.Core.Tests              │  152  │
 │ NetReporter.Templates.Tests         │  238  │
 │ NetReporter.Html.Tests              │   20  │
-│ NetReporter.Svg.Tests               │   88  │
+│ NetReporter.Svg.Tests               │  108  │
 │ NetReporter.Pdf.Tests               │   22  │
 │ NetReporter.Xlsx.Tests              │   25  │
 │ NetReporter.Barcodes.Tests          │   14  │
@@ -1490,7 +1498,7 @@ dotnet test
 │ NetReporter.EscPos.Tests            │   50  │
 │ NetReporter.Images.Svg.Tests        │  168  │
 ├─────────────────────────────────────┼───────┤
-│ Total                               │  895  │
+│ Total                               │  915  │
 └─────────────────────────────────────┴───────┘
 ```
 
@@ -1575,7 +1583,7 @@ El Designer (UI) no tiene tests automatizados; sus features de la 1.1 se verific
 - [x] **Fase 9 (v1.5)** — Look de gráficos: barras redondeadas (`barRadius`), tarjeta redondeada (`cornerRadius`), esquema de color suave (`colorScheme: soft`) + bloque de apariencia en el Designer
 - [x] **Fase 10 (v1.6)** — Control de huérfanos en tablas (`minRowsBeforeBreak`) + sample `orphan-control`
 - [x] **Fase 11 (v1.9)** — Imágenes SVG (`NetReporter.Images.Svg`) tras una revisión de seguridad, conversor de imágenes para XLSX, exportación XLSX que sobrevive a imágenes ilegibles
-- [x] **Tests** — 895 tests verdes en 11 proyectos
+- [x] **Tests** — 915 tests verdes en 11 proyectos
 
 ---
 

@@ -8,7 +8,7 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
 [![NuGet](https://img.shields.io/nuget/v/NetReporter?style=flat-square&logo=nuget&label=NuGet)](https://www.nuget.org/packages/NetReporter)
-[![Tests](https://img.shields.io/badge/tests-895%20passing-22c55e?style=flat-square&logo=xunit)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-915%20passing-22c55e?style=flat-square&logo=xunit)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square)](#-licenses)
 [![Status](https://img.shields.io/badge/status-production-22c55e?style=flat-square)](#-completed)
 
@@ -83,6 +83,14 @@ AOT itself changes no output: it is the same with or without AOT.
 ### ⚠️ Behavior changes in 1.11
 
 1. **PDF: fonts that carry small-size bitmaps next to their outlines are now subset.** Some Microsoft fonts include monochrome bitmaps for small sizes (`EBDT`/`EBLC` tables) besides the normal outlines: Calibri, Cambria, Courier New (Regular), Lucida Console, MS Gothic, SimSun, and on macOS PT Sans. The subsetter treated them like bitmap-only fonts and embedded them whole: on Windows, Calibri added about 1.6 MB to every PDF that used it, and Courier New about 800 KB. They are now subset and the bitmaps dropped, as Apple's equivalent tables (`bdat`/`bloc`) already were; PDF viewers draw the outlines. The text looks the same (same advances and outlines; the pages rasterize identically), and the files are much smaller: a page in Courier New Regular and Bold went from 426 KB to 48 KB. A font that only has bitmaps (no outlines for the text used) is still embedded whole.
+
+### ⚠️ Behavior changes in 1.11.1
+
+1. **A missing font no longer falls back to a typeface of another kind.** When the host lacked the requested family, its metric equivalent and the generic name, the system's default font was used whatever it was. Two cases went wrong:
+   - **Linux with `SkiaSharp.NativeAssets.Linux.NoDependencies` and fonts in `/usr/share/fonts`** (for example `fonts-liberation`), without `LiberationFonts.Register()`: that native reads the directory without fontconfig, so nothing maps Arial or `sans-serif` to Liberation Sans, and its default font is Liberation Mono. **Every Helvetica, Arial or sans-serif text came out monospaced**, wider, with different line breaks and no error. They now resolve to Liberation Sans, Courier to Liberation Mono and Times to Liberation Serif: the same fonts, and the same PDFs, as a host with fontconfig.
+   - **macOS and Windows: a monospace or serif family that isn't installed** (`Consolas` or `Fira Mono` on a Mac, `monospace`, `serif`) came out in the default sans font (Helvetica). It now gets Courier New or Times New Roman.
+
+   The resolution now also tries Liberation Sans/Mono/Serif as metric equivalents of Arial/Courier New/Times New Roman, and accepts the default font early only when it is of the requested kind. A sans-serif family that isn't installed still gets the default font, and installed families and hosts with fontconfig resolve as before (every sample template renders byte-for-byte the same on macOS and on Linux with fontconfig).
 
 ## 🆕 What's new in 1.10
 
@@ -1496,7 +1504,7 @@ dotnet test
 │ NetReporter.Core.Tests              │  152  │
 │ NetReporter.Templates.Tests         │  238  │
 │ NetReporter.Html.Tests              │   20  │
-│ NetReporter.Svg.Tests               │   88  │
+│ NetReporter.Svg.Tests               │  108  │
 │ NetReporter.Pdf.Tests               │   22  │
 │ NetReporter.Xlsx.Tests              │   25  │
 │ NetReporter.Barcodes.Tests          │   14  │
@@ -1505,7 +1513,7 @@ dotnet test
 │ NetReporter.EscPos.Tests            │   50  │
 │ NetReporter.Images.Svg.Tests        │  168  │
 ├─────────────────────────────────────┼───────┤
-│ Total                               │  895  │
+│ Total                               │  915  │
 └─────────────────────────────────────┴───────┘
 ```
 
@@ -1590,7 +1598,7 @@ The Designer (UI) has no automated tests; its 1.1 features were verified manuall
 - [x] **Phase 9 (v1.5)** — Chart look: rounded bars (`barRadius`), rounded chart cards (`cornerRadius`), soft color scheme (`colorScheme: soft`) + Designer appearance block
 - [x] **Phase 10 (v1.6)** — Table orphan control (`minRowsBeforeBreak`) + `orphan-control` sample
 - [x] **Phase 11 (v1.9)** — SVG images (`NetReporter.Images.Svg`) behind a safety check, image converter for XLSX, XLSX export that survives unreadable images
-- [x] **Tests** — 895 passing tests across 11 projects
+- [x] **Tests** — 915 passing tests across 11 projects
 
 ---
 

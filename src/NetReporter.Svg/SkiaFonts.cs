@@ -226,40 +226,85 @@ public static class SkiaFonts
     /// </summary>
     private static SKTypeface? Usable(SKTypeface? typeface) => typeface is { GlyphCount: > 0 } ? typeface : null;
 
-    // Las tres familias estándar de PDF no suelen existir en Linux ni en Windows; se prueba su
-    // equivalente métrico habitual, que fontconfig resuelve a Liberation si está instalada.
-    private static readonly Dictionary<string, string> MetricEquivalents = new(StringComparer.OrdinalIgnoreCase)
+    // Las tres familias estándar de PDF no suelen existir en Linux ni en Windows; se prueban sus
+    // equivalentes métricos en orden. fontconfig resuelve "Arial" a Liberation Sans por su cuenta,
+    // pero sin fontconfig (native NoDependencies leyendo /usr/share/fonts) nadie hace ese alias,
+    // así que Liberation va en la lista.
+    private static readonly Dictionary<string, string[]> MetricEquivalents = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Helvetica"] = "Arial",
-        ["Courier"] = "Courier New",
-        ["Times"] = "Times New Roman"
+        ["Helvetica"] = ["Arial", "Liberation Sans"],
+        ["Arial"] = ["Liberation Sans"],
+        ["Courier"] = ["Courier New", "Liberation Mono"],
+        ["Courier New"] = ["Liberation Mono"],
+        ["Times"] = ["Times New Roman", "Liberation Serif"],
+        ["Times New Roman"] = ["Liberation Serif"]
     };
 
-    private static SKTypeface Load(string family, FontWeight weight, FontStyleKind italic)
+    // Familias concretas para un genérico cuando el sistema no resuelve el genérico (macOS, Windows,
+    // Linux sin fontconfig): las habituales en Windows/macOS primero, Liberation después.
+    private static readonly Dictionary<string, string[]> GenericStandIns = new(StringComparer.Ordinal)
+    {
+        ["sans-serif"] = ["Arial", "Liberation Sans", "Helvetica"],
+        ["serif"] = ["Times New Roman", "Liberation Serif", "Times"],
+        ["monospace"] = ["Courier New", "Liberation Mono", "Courier"]
+    };
+
+    /// <summary>
+    /// Lo que <c>Load</c> le pide al sistema. En producción es <see cref="SKFontManager.Default"/>;
+    /// los tests pasan uno falso para reproducir hosts que no se pueden montar en el proceso
+    /// (p. ej. el native sin fontconfig con fuentes en /usr/share/fonts).
+    /// </summary>
+    internal sealed class SystemFontSource(
+        Func<string, SKFontStyle, SKTypeface?> matchFamily,
+        Func<IEnumerable<string>> families,
+        Func<SKTypeface?> defaultTypeface,
+        Func<string, SKFontStyle, SKTypeface?> fromFamilyName)
+    {
+        public static readonly SystemFontSource Skia = new(
+            static (family, style) => SKFontManager.Default.MatchFamily(family, style),
+            static () => SKFontManager.Default.FontFamilies,
+            static () => SKTypeface.Default,
+            static (family, style) => SKTypeface.FromFamilyName(family, style));
+
+        public SKTypeface? MatchFamily(string family, SKFontStyle style) => matchFamily(family, style);
+        public IEnumerable<string> Families => families();
+        public SKTypeface? DefaultTypeface => defaultTypeface();
+        public SKTypeface? FromFamilyName(string family, SKFontStyle style) => fromFamilyName(family, style);
+    }
+
+    private static SKTypeface Load(string family, FontWeight weight, FontStyleKind italic) =>
+        Load(family, weight, italic, SystemFontSource.Skia);
+
+    internal static SKTypeface Load(string family, FontWeight weight, FontStyleKind italic, SystemFontSource fonts)
     {
         var slant = italic == FontStyleKind.Italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright;
         var skWeight = weight == FontWeight.Bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal;
         var style = new SKFontStyle(skWeight, SKFontStyleWidth.Normal, slant);
-        var fonts = SKFontManager.Default;
 
         // MatchFamily devuelve null cuando la familia no existe. FromFamilyName, en cambio, cae a la
         // fuente por defecto y en Linux la entrega en regular aunque se pida negrita, así que solo
         // se usa como último recurso. Cada paso conserva el peso y la inclinación pedidos.
         // Las fuentes registradas por la aplicación van antes que las del sistema en cada nivel.
-        var equivalent = MetricEquivalents.GetValueOrDefault(family);
+        // La fuente por defecto del sistema solo se acepta pronto si es del mismo genérico que la
+        // pedida: sin fontconfig la "por defecto" puede ser Liberation Mono, y una Helvetica o una
+        // Consolas no deben salir en otra clase de letra mientras haya una del genérico correcto.
         var generic = GenericFamily(family);
+        var defaultFamily = fonts.DefaultTypeface?.FamilyName;
         return FindRegistered(family, style)
                ?? Usable(fonts.MatchFamily(family, style))
-               ?? (equivalent is null ? null : FindRegistered(equivalent, style) ?? Usable(fonts.MatchFamily(equivalent, style)))
+               ?? Equivalent(family, style, fonts)
                ?? FindRegisteredGeneric(generic, style)
                ?? Usable(fonts.MatchFamily(generic, style))                         // Linux: sans-serif / serif / monospace
-               ?? Usable(fonts.MatchFamily(SKTypeface.Default.FamilyName, style))   // macOS/Windows no conocen los genéricos
-               ?? Usable(SKTypeface.FromFamilyName(family, skWeight, SKFontStyleWidth.Normal, slant))
-               ?? Usable(SKTypeface.Default)
+               ?? (defaultFamily is not null && GenericFamily(defaultFamily) == generic // macOS/Windows no conocen los genéricos
+                   ? Usable(fonts.MatchFamily(defaultFamily, style)) : null)
+               ?? StandIn(generic, style, fonts)
+               ?? InstalledFamily(fonts, style, f => GenericFamily(f) == generic)
+               ?? (defaultFamily is null ? null : Usable(fonts.MatchFamily(defaultFamily, style)))
+               ?? Usable(fonts.FromFamilyName(family, style))
+               ?? Usable(fonts.DefaultTypeface)
                ?? BestStyle(_registered, style)
                // fontconfig con solo fonts-liberation: los genéricos y la fuente por defecto no
-               // resuelven a nada, pero las familias instaladas sí. Mismo genérico primero.
-               ?? InstalledFamily(fonts, style, f => GenericFamily(f) == generic)
+               // resuelven a nada, pero las familias instaladas sí.
                ?? InstalledFamily(fonts, style, static _ => true)
                // Sin esto el documento sale sin texto y sin ningún error (native sin fontconfig).
                ?? throw new InvalidOperationException(
@@ -269,9 +314,26 @@ public static class SkiaFonts
                    "libfontconfig1 y fonts-liberation instalados.");
     }
 
-    private static SKTypeface? InstalledFamily(SKFontManager fonts, SKFontStyle style, Func<string, bool> accept)
+    private static SKTypeface? Equivalent(string family, SKFontStyle style, SystemFontSource fonts)
     {
-        foreach (var family in fonts.FontFamilies.Order(StringComparer.Ordinal))   // orden estable
+        if (!MetricEquivalents.TryGetValue(family, out var equivalents)) return null;
+        foreach (var equivalent in equivalents)
+            if ((FindRegistered(equivalent, style) ?? Usable(fonts.MatchFamily(equivalent, style))) is { } typeface)
+                return typeface;
+        return null;
+    }
+
+    private static SKTypeface? StandIn(string generic, SKFontStyle style, SystemFontSource fonts)
+    {
+        foreach (var candidate in GenericStandIns[generic])
+            if (Usable(fonts.MatchFamily(candidate, style)) is { } typeface)
+                return typeface;
+        return null;
+    }
+
+    private static SKTypeface? InstalledFamily(SystemFontSource fonts, SKFontStyle style, Func<string, bool> accept)
+    {
+        foreach (var family in fonts.Families.Order(StringComparer.Ordinal))   // orden estable
             if (accept(family) && Usable(fonts.MatchFamily(family, style)) is { } typeface)
                 return typeface;
         return null;
