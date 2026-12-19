@@ -1294,6 +1294,7 @@ Un elemento `chart` lee sus filas con un JSON Path, toma una categoría por fila
   rows: "$.meses"
   category: "$.mes"               # path o "= expr"
   title: "Ventas mensuales {{ $.anio }}"
+  categoryLabel: "Mes"            # cabecera de la columna de categorías en XLSX (omitido = Category)
   legend: top                     # none | top | bottom | right (omitido = automático)
   valueFormat: "N0"
   showValues: false               # etiquetas de valor en barras / puntos / porciones
@@ -1315,6 +1316,8 @@ Un elemento `chart` lee sus filas con un JSON Path, toma una categoría por fila
 | `line` | Una polilínea por serie con marcadores (`showMarkers`, `lineWidth`); un valor `null` corta la línea |
 | `area` | Área rellena bajo cada línea (semitransparente), apilable |
 | `pie` / `donut` | Usa la primera serie; una porción por categoría; `showPercent: true` rotula las porciones con porcentajes; `innerRadius` (0–0.9) define el hueco de la dona, que muestra el total con `showValues` |
+
+En XLSX un gráfico se exporta como su tabla de datos: una columna para las categorías y una por serie. Las columnas de las series llevan el nombre de cada serie; la de las categorías lleva `categoryLabel` (un template string, como `title`) o `Category` si se omite. Ponlo en las plantillas que no estén en inglés.
 
 **Look moderno (opcional).** Tres opciones dan a un gráfico un estilo más suave y actual. Todas están apagadas por defecto, así que los templates existentes se ven exactamente igual que antes:
 

@@ -628,6 +628,7 @@ public sealed class TemplateReport
             Categories = categories,
             Series = series,
             Title = e.Title is not null ? TemplateString.Resolve(e.Title, data) : null,
+            CategoryLabel = string.IsNullOrWhiteSpace(e.CategoryLabel) ? null : TemplateString.Resolve(e.CategoryLabel, data),
             Legend = legend,
             ShowValues = e.ShowValues ?? false,
             ShowPercent = e.ShowPercent ?? false,

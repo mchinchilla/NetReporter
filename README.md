@@ -1294,6 +1294,7 @@ A `chart` element reads its rows with a JSON Path, takes one category per row an
   rows: "$.months"
   category: "$.month"             # path or "= expr"
   title: "Monthly sales {{ $.year }}"
+  categoryLabel: "Month"          # header of the category column in XLSX (omitted = Category)
   legend: top                     # none | top | bottom | right (omitted = auto)
   valueFormat: "N0"
   showValues: false               # value labels on bars / points / slices
@@ -1315,6 +1316,8 @@ A `chart` element reads its rows with a JSON Path, takes one category per row an
 | `line` | One polyline per series with markers (`showMarkers`, `lineWidth`); a `null` value breaks the line |
 | `area` | Filled area under each line (semi-transparent), stackable |
 | `pie` / `donut` | Uses the first series; one slice per category; `showPercent: true` labels slices with percentages; `innerRadius` (0–0.9) sets the donut hole, which shows the total when `showValues` is on |
+
+In XLSX a chart is exported as its data table: one column for the categories and one per series. The series columns take the series names; the category column takes `categoryLabel` (a template string, like `title`), or `Category` when it is omitted. Set it in a template that is not in English.
 
 **Modern look (opt-in).** Three options give a chart a softer, more current style. All of them are off by default, so existing templates render exactly as before:
 

@@ -179,6 +179,7 @@ public sealed class XlsxRenderer
     /// <summary>
     /// Un chart no tiene equivalente de celda útil como dibujo, pero sus datos sí: se emiten como
     /// una tabla (título opcional + categoría + una columna por serie), que en Excel se puede graficar.
+    /// La cabecera de la categoría es <see cref="ChartElement.CategoryLabel"/> (si no hay, <c>Category</c>).
     /// </summary>
     private static void EmitChart(
         ChartElement chart,
@@ -203,7 +204,7 @@ public sealed class XlsxRenderer
         if (series.Count == 0 || chart.Categories.Count == 0) return;
 
         var headerRow = cursor.AdvanceRow();
-        ws.Cell(headerRow, 1).Value = "Category";
+        ws.Cell(headerRow, 1).Value = string.IsNullOrWhiteSpace(chart.CategoryLabel) ? "Category" : chart.CategoryLabel;
         XlsxStyleApplier.Apply(ws.Cell(headerRow, 1).Style, headerStyle);
         for (var s = 0; s < series.Count; s++)
         {

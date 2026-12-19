@@ -477,6 +477,24 @@ public sealed class XlsxRendererTests
     }
 
     [Fact]
+    public void Render_Chart_UsesItsCategoryLabelAsTheFirstHeader()
+    {
+        var chart = new ChartElement
+        {
+            Bounds = new Rect(0, 0, 300, 200),
+            Kind = ChartKind.Line,
+            CategoryLabel = "Periodo",
+            Categories = new[] { "Ene", "Feb" },
+            Series = new[] { new ChartSeries("Salientes", new double?[] { 10, 20 }) }
+        };
+        var ws = OpenFirstSheet(new XlsxRenderer().Render(MakeReport(new ReportHeaderBand { Height = 200, Elements = new ReportElement[] { chart } })));
+
+        Assert.Equal("Periodo", ws.Cell(1, 1).GetString());
+        Assert.Equal("Salientes", ws.Cell(1, 2).GetString());
+        Assert.Equal("Periodo", Assert.Single(ws.Tables).Fields.First().Name);
+    }
+
+    [Fact]
     public void Render_StyleSelector_AppliesDynamicStyle()
     {
         var report = MakeReport(new ReportHeaderBand

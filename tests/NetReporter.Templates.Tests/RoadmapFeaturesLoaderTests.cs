@@ -331,6 +331,31 @@ public sealed class RoadmapFeaturesLoaderTests
     }
 
     [Fact]
+    public void Chart_CategoryLabel_IsATemplateString()
+    {
+        var report = Load("""
+              - kind: ReportHeader
+                height: 100
+                elements:
+                  - { type: chart, rows: "$.ventas", category: "$.mes", categoryLabel: "Mes {{ $.anio }}", series: [ { value: "$.total" } ], bounds: { x: 0, y: 0, width: 200, height: 100 } }
+            """);
+        var chart = (ChartElement)report.Bands[0].Elements[0];
+        Assert.Equal("Mes 2025", chart.CategoryLabel);
+    }
+
+    [Fact]
+    public void Chart_WithoutCategoryLabel_LeavesItNull()
+    {
+        var report = Load("""
+              - kind: ReportHeader
+                height: 100
+                elements:
+                  - { type: chart, rows: "$.ventas", category: "$.mes", series: [ { value: "$.total" } ], bounds: { x: 0, y: 0, width: 200, height: 100 } }
+            """);
+        Assert.Null(((ChartElement)report.Bands[0].Elements[0]).CategoryLabel);
+    }
+
+    [Fact]
     public void Chart_UnknownColorScheme_Throws()
     {
         var ex = Assert.ThrowsAny<FormatException>(() => Load("""

@@ -177,6 +177,8 @@ public sealed class ElementYaml
     /// <summary>bar | horizontalBar | line | area | pie | donut.</summary>
     public string? ChartType { get; set; }
     public string? Category { get; set; }
+    /// <summary>Template string: cabecera de la columna de categorías en la tabla de datos del XLSX (ausente = <c>Category</c>).</summary>
+    public string? CategoryLabel { get; set; }
     public List<ChartSeriesYaml>? Series { get; set; }
     public string? Title { get; set; }
     /// <summary>none | top | bottom | right (ausente = automático).</summary>

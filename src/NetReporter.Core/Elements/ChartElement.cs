@@ -62,6 +62,12 @@ public sealed record ChartElement : ReportElement
 
     public string? Title { get; init; }
 
+    /// <summary>
+    /// Nombre de la columna de categorías cuando el chart se exporta como tabla de datos (XLSX).
+    /// Null = <c>Category</c>. No se dibuja en el chart.
+    /// </summary>
+    public string? CategoryLabel { get; init; }
+
     /// <summary>Posición de la leyenda. Null = automático (pie/donut o varias series → abajo; si no, ninguna).</summary>
     public ChartLegendPosition? Legend { get; init; }
 

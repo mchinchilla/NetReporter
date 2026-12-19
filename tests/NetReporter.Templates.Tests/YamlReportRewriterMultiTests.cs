@@ -197,6 +197,18 @@ public sealed class YamlReportRewriterMultiTests
     }
 
     [Fact]
+    public void MovingAChart_KeepsItsCategoryLabel()
+    {
+        // El diseñador reescribe el YAML entero al mover: un campo que el modelo no conociera se perdería.
+        var (withChart, path) = YamlReportRewriter.AddElement(Yaml, 0, "chart", 0, 0);
+        var labelled = withChart.Replace("chartType:", "categoryLabel: Periodo\n    chartType:");
+        Assert.Equal("Periodo", Parse(labelled).Bands![0].Elements![3].CategoryLabel);
+
+        var moved = YamlReportRewriter.ApplyPatch(labelled, path, new ElementPatch { X = 12.5 });
+        Assert.Equal("Periodo", Parse(moved).Bands![0].Elements![3].CategoryLabel);
+    }
+
+    [Fact]
     public void ApplyPatch_ChartAppearanceOnText_AndUnknownScheme_Throw()
     {
         Assert.Throws<InvalidOperationException>(() =>
