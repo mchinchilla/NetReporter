@@ -19,4 +19,14 @@ public sealed record PdfRendererOptions
     /// bytes dependen de lo que el proceso haya renderizado antes. Desactivado por defecto.
     /// </summary>
     public bool ShareFontSubsets { get; init; }
+
+    /// <summary>
+    /// The instant written as the PDF's creation and modification date. Give the document's own date (an invoice's
+    /// issue date) and the same document always gives the same bytes. Null: now, from <see cref="TimeProvider"/>.
+    /// Written in UTC (<c>+00'00'</c>) whatever the host's time zone, so the bytes do not depend on it either.
+    /// </summary>
+    public DateTimeOffset? CreationDate { get; init; }
+
+    /// <summary>The clock for "now" when <see cref="CreationDate"/> is null. <see cref="System.TimeProvider.System"/> by default.</summary>
+    public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 }

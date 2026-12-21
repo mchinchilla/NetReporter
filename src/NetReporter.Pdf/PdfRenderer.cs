@@ -49,7 +49,10 @@ public sealed class PdfRenderer
         var metadata = SKDocumentPdfMetadata.Default;
         metadata.Creator = "NetReporter";
         metadata.Producer = "NetReporter";
-        metadata.Creation = metadata.Modified = DateTime.Now;
+        // Skia writes the wall clock it is given and an offset of its own making (the host's, badly: see PdfDates):
+        // it gets the instant in UTC, and the offset is rewritten as +00'00' once the document is done.
+        var date = DateTime.SpecifyKind((_options.CreationDate ?? _options.TimeProvider.GetUtcNow()).UtcDateTime, DateTimeKind.Unspecified);
+        metadata.Creation = metadata.Modified = date;
 
         using var output = new MemoryStream();
         using (var document = SKDocument.CreatePdf(output, metadata)
@@ -65,6 +68,8 @@ public sealed class PdfRenderer
             document.Close();
         }
 
-        return output.ToArray();
+        var pdf = output.ToArray();
+        PdfDates.WriteUtcOffsets(pdf);
+        return pdf;
     }
 }

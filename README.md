@@ -33,6 +33,7 @@
 
 ## 📚 Table of contents
 
+1. [What's new in 1.13](#-whats-new-in-113)
 1. [What's new in 1.11](#-whats-new-in-111)
 1. [What's new in 1.10](#-whats-new-in-110)
 1. [What's new in 1.9](#-whats-new-in-19)
@@ -64,6 +65,23 @@
 25. [Completed](#-completed)
 26. [Roadmap](#️-roadmap)
 27. [Licenses](#-licenses)
+
+---
+
+## 🆕 What's new in 1.13
+
+**Reproducible PDFs: you choose the document's date, and it is written in UTC.**
+
+| Change | Detail |
+|---|---|
+| `PdfRendererOptions.CreationDate` | The instant written as the PDF's creation and modification date. With the document's own date (an invoice's issue date) the same document always gives the same bytes: store a hash, cache, compare |
+| `PdfRendererOptions.TimeProvider` | The clock for "now" when there is no `CreationDate` (`TimeProvider.System` by default); a fixed one in tests |
+
+### ⚠️ Behavior changes in 1.13
+
+1. **PDF dates are written in UTC (`+00'00'`).** SkiaSharp wrote the local time with an offset of its own, miscomputed: local hour minus UTC hour, with no wrap at midnight and no minutes. Tokyo at midnight came out as `-15'00'`; a time could land on another day. The instant is now right and the bytes no longer depend on the server's time zone. Only the offset is rewritten, at the same length, so the PDF's cross-reference table stays valid.
+
+The bytes of a document still depend on the platform: Skia reads the same font differently on macOS (CoreText) and Linux (FreeType), and a character the font lacks is taken from a system font. To compare PDFs across machines, compare the `RenderList` (texts and positions), not the bytes.
 
 ---
 

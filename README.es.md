@@ -33,6 +33,7 @@
 
 ## 📚 Tabla de contenidos
 
+1. [Novedades de la 1.13](#-novedades-de-la-113)
 1. [Novedades de la 1.11](#-novedades-de-la-111)
 1. [Novedades de la 1.10](#-novedades-de-la-110)
 1. [Novedades de la 1.9](#-novedades-de-la-19)
@@ -64,6 +65,23 @@
 24. [Completado](#-completado)
 25. [Roadmap](#️-roadmap)
 26. [Licencias](#-licencias)
+
+---
+
+## 🆕 Novedades de la 1.13
+
+**PDF reproducibles: la fecha del documento la pones tú, y se escribe en UTC.**
+
+| Cambio | Detalle |
+|---|---|
+| `PdfRendererOptions.CreationDate` | El instante que va como fecha de creación y de modificación del PDF. Con la fecha propia del documento (la de emisión de una factura), el mismo documento da siempre los mismos bytes: sirve para guardar un hash, cachear o comparar |
+| `PdfRendererOptions.TimeProvider` | El reloj de "ahora" cuando no hay `CreationDate` (`TimeProvider.System` por omisión); en tests, uno fijo |
+
+### ⚠️ Cambios de comportamiento en la 1.13
+
+1. **Las fechas del PDF se escriben en UTC (`+00'00'`).** SkiaSharp escribía la hora local con un desfase propio mal calculado: la hora local menos la UTC, sin dar la vuelta a medianoche ni contar minutos. Tokio a medianoche salía `-15'00'`; la hora de un día podía quedar en otro. Ahora el instante es el correcto y los bytes no dependen de la zona horaria del servidor. Se reescribe solo el desfase, con la misma longitud, así que la tabla de referencias del PDF sigue válida.
+
+Los bytes de un mismo documento siguen dependiendo de la plataforma: Skia lee la misma fuente de forma distinta en macOS (CoreText) y en Linux (FreeType), y una letra que la fuente no trae se toma de una fuente del sistema. Para comparar PDF entre máquinas, compara el `RenderList` (textos y posiciones), no los bytes.
 
 ---
 
