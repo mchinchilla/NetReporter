@@ -90,6 +90,10 @@ Los bytes de un mismo documento siguen dependiendo de la plataforma: Skia lee la
 
 `YamlDotNet` sube a 18.1.2, que corrige [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h) (un documento YAML malicioso podía tumbar el proceso), y `Svg.Skia` a 6.0.0.
 
+### ⚠️ Cambios de comportamiento en la 1.13.2
+
+1. **El PDF pinta los fondos contiguos de las celdas de una fila como un solo rectángulo** cuando comparten color y alto, en vez de uno por columna. Ya no pueden aparecer las costuras finas que algunos visores llegan a mostrar entre las celdas de una fila alternada o de total; lo demás se ve igual y el orden de los textos en el archivo no cambia. Un libro de ventas de 38,825 filas y 13 columnas pasa de 7.0 a 6.0 MB y su PDF se escribe cerca de un 13 % más rápido. El SVG y el HTML no cambian, y `fullRowBackground` funciona como antes.
+
 ---
 
 ## 🆕 Novedades de la 1.11

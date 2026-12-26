@@ -90,6 +90,10 @@ The bytes of a document still depend on the platform: Skia reads the same font d
 
 `YamlDotNet` goes to 18.1.2, which fixes [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h) (a crafted YAML document could crash the process), and `Svg.Skia` to 6.0.0.
 
+### ⚠️ Behavior changes in 1.13.2
+
+1. **The PDF paints the adjacent cell backgrounds of a row as one rectangle** when they share color and height, instead of one per column. The thin seams some viewers can show between the cells of a striped or total row can no longer appear; everything else looks the same, and the order of the texts in the file does not change. A sales book of 38,825 rows and 13 columns goes from 7.0 to 6.0 MB and its PDF is written about 13% faster. SVG and HTML are unchanged, and `fullRowBackground` works as before.
+
 ---
 
 ## 🆕 What's new in 1.11

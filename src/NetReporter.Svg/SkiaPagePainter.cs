@@ -52,7 +52,8 @@ public static class SkiaPagePainter
 
     /// <summary>
     /// Como <see cref="Draw(SKCanvas, RenderPage, SkiaPaintCache, Func{SKTypeface, SKTypeface}?)"/>, juntando en un
-    /// solo dibujo los textos seguidos de la misma fuente, tamaño y color que caben en su caja. Es lo que usa el PDF:
+    /// solo dibujo los textos seguidos de la misma fuente, tamaño y color que caben en su caja, y los fondos contiguos
+    /// del mismo color. Es lo que usa el PDF:
     /// Skia toma su strike cache (un lock global) en cada dibujo de texto, así que un listado de miles de celdas
     /// serializaba a los documentos que se generan a la vez. El texto conserva su orden en el archivo.
     /// </summary>
@@ -68,7 +69,16 @@ public static class SkiaPagePainter
         {
             // Lo que no toca los textos pendientes se puede pintar antes que ellos sin que cambie nada (el fondo
             // de la fila siguiente); lo que sí los toca los obliga a salir primero, para no alterar qué tapa a qué.
-            if (batch is not null && cmd is not DrawTextCommand && batch.Touches(cmd)) batch.Flush(canvas, cache);
+            if (batch is not null && cmd is not DrawTextCommand)
+            {
+                if (batch.Touches(cmd)) batch.Flush(canvas, cache);
+                if (cmd is DrawRectangleCommand { Fill: { A: > 0 } fill, Border: null, CornerRadius: <= 0 } background)
+                {
+                    batch.AddFill(canvas, cache, ToSk(background.Bounds), ToSk(fill));
+                    continue;
+                }
+                batch.FlushFill(canvas, cache);   // lo que sigue se pinta encima del relleno pendiente
+            }
 
             switch (cmd)
             {
@@ -182,11 +192,7 @@ public static class SkiaPagePainter
 
     private static void DrawRectangle(SKCanvas canvas, DrawRectangleCommand cmd, SkiaPaintCache cache)
     {
-        var rect = new SKRect(
-            (float)cmd.Bounds.X,
-            (float)cmd.Bounds.Y,
-            (float)cmd.Bounds.Right,
-            (float)cmd.Bounds.Bottom);
+        var rect = ToSk(cmd.Bounds);
         var r = (float)cmd.CornerRadius;
 
         // Un solo SKRoundRect para relleno y borde: si no hay radio (o ninguna esquina
@@ -246,6 +252,8 @@ public static class SkiaPagePainter
         ]);
         return rounded;
     }
+
+    private static SKRect ToSk(Rect r) => new((float)r.X, (float)r.Y, (float)r.Right, (float)r.Bottom);
 
     private static SKColor ToSk(NrColor c) => new(c.R, c.G, c.B, c.A);
 }
