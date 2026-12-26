@@ -18,7 +18,7 @@ public sealed class SvgPageWriterTests : IDisposable
 {
     private static readonly string LatoPath = Path.Combine(AppContext.BaseDirectory, "Fonts", "Lato-Regular.ttf");
 
-    private static readonly ResolvedStyle Lato = new(
+    internal static readonly ResolvedStyle Lato = new(
         FontFamily: "Lato", FontSize: 10, Weight: FontWeight.Normal, Italic: FontStyleKind.Normal,
         Foreground: Color.Black, Background: Color.Transparent,
         TextAlign: TextAlignment.Left, VerticalAlign: VerticalAlignment.Top,

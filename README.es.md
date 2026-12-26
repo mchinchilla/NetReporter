@@ -8,7 +8,7 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
 [![NuGet](https://img.shields.io/nuget/v/NetReporter?style=flat-square&logo=nuget&label=NuGet)](https://www.nuget.org/packages/NetReporter)
-[![Tests](https://img.shields.io/badge/tests-915%20passing-22c55e?style=flat-square&logo=xunit)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-935%20passing-22c55e?style=flat-square&logo=xunit)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square)](#-licencias)
 [![Status](https://img.shields.io/badge/status-producción-22c55e?style=flat-square)](#-completado)
 
@@ -82,6 +82,13 @@
 1. **Las fechas del PDF se escriben en UTC (`+00'00'`).** SkiaSharp escribía la hora local con un desfase propio mal calculado: la hora local menos la UTC, sin dar la vuelta a medianoche ni contar minutos. Tokio a medianoche salía `-15'00'`; la hora de un día podía quedar en otro. Ahora el instante es el correcto y los bytes no dependen de la zona horaria del servidor. Se reescribe solo el desfase, con la misma longitud, así que la tabla de referencias del PDF sigue válida.
 
 Los bytes de un mismo documento siguen dependiendo de la plataforma: Skia lee la misma fuente de forma distinta en macOS (CoreText) y en Linux (FreeType), y una letra que la fuente no trae se toma de una fuente del sistema. Para comparar PDF entre máquinas, compara el `RenderList` (textos y posiciones), no los bytes.
+
+### ⚠️ Cambios de comportamiento en la 1.13.1
+
+1. **El PDF dibuja juntos los textos de una tabla.** Los textos seguidos con la misma fuente, tamaño y color se escriben en un solo objeto de texto en lugar de uno por celda. Skia toma un lock de todo el proceso en cada texto que dibuja, así que los listados grandes frenaban a los demás documentos que se generaban a la vez. Un libro de ventas de 19,000 filas (contenedor Linux, 8 CPU) pasa de 3.4 a 9 reportes por segundo con 8 a la vez, y de 0.9 a 1.3 con uno solo; uno de 45 páginas ocupa 225 KB en lugar de 361. El orden de los textos en el archivo no cambia.
+2. **El PDF recorta un texto solo cuando se sale de su caja**, la regla que ya seguía el SVG. El borde de un glifo que sobresale una fracción de punto de su avance (una cursiva, la «A» al inicio de una celda) ya no se corta. Los demás textos se ven igual.
+
+`YamlDotNet` sube a 18.1.2, que corrige [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h) (un documento YAML malicioso podía tumbar el proceso), y `Svg.Skia` a 6.0.0.
 
 ---
 
@@ -1508,18 +1515,18 @@ dotnet test
 │ Proyecto                            │ Tests │
 ├─────────────────────────────────────┼───────┤
 │ NetReporter.Core.Tests              │  152  │
-│ NetReporter.Templates.Tests         │  238  │
+│ NetReporter.Templates.Tests         │  241  │
 │ NetReporter.Html.Tests              │   20  │
-│ NetReporter.Svg.Tests               │  108  │
-│ NetReporter.Pdf.Tests               │   22  │
-│ NetReporter.Xlsx.Tests              │   25  │
+│ NetReporter.Svg.Tests               │  116  │
+│ NetReporter.Pdf.Tests               │   30  │
+│ NetReporter.Xlsx.Tests              │   26  │
 │ NetReporter.Barcodes.Tests          │   14  │
 │ NetReporter.Viewer.Tests            │   71  │
 │ NetReporter.Viewer.Desktop.Tests    │   47  │
 │ NetReporter.EscPos.Tests            │   50  │
 │ NetReporter.Images.Svg.Tests        │  168  │
 ├─────────────────────────────────────┼───────┤
-│ Total                               │  915  │
+│ Total                               │  935  │
 └─────────────────────────────────────┴───────┘
 ```
 
@@ -1604,7 +1611,7 @@ El Designer (UI) no tiene tests automatizados; sus features de la 1.1 se verific
 - [x] **Fase 9 (v1.5)** — Look de gráficos: barras redondeadas (`barRadius`), tarjeta redondeada (`cornerRadius`), esquema de color suave (`colorScheme: soft`) + bloque de apariencia en el Designer
 - [x] **Fase 10 (v1.6)** — Control de huérfanos en tablas (`minRowsBeforeBreak`) + sample `orphan-control`
 - [x] **Fase 11 (v1.9)** — Imágenes SVG (`NetReporter.Images.Svg`) tras una revisión de seguridad, conversor de imágenes para XLSX, exportación XLSX que sobrevive a imágenes ilegibles
-- [x] **Tests** — 915 tests verdes en 11 proyectos
+- [x] **Tests** — 935 tests verdes en 11 proyectos
 
 ---
 

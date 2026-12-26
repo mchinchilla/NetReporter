@@ -8,7 +8,7 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
 [![NuGet](https://img.shields.io/nuget/v/NetReporter?style=flat-square&logo=nuget&label=NuGet)](https://www.nuget.org/packages/NetReporter)
-[![Tests](https://img.shields.io/badge/tests-915%20passing-22c55e?style=flat-square&logo=xunit)](#-tests)
+[![Tests](https://img.shields.io/badge/tests-935%20passing-22c55e?style=flat-square&logo=xunit)](#-tests)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square)](#-licenses)
 [![Status](https://img.shields.io/badge/status-production-22c55e?style=flat-square)](#-completed)
 
@@ -82,6 +82,13 @@
 1. **PDF dates are written in UTC (`+00'00'`).** SkiaSharp wrote the local time with an offset of its own, miscomputed: local hour minus UTC hour, with no wrap at midnight and no minutes. Tokyo at midnight came out as `-15'00'`; a time could land on another day. The instant is now right and the bytes no longer depend on the server's time zone. Only the offset is rewritten, at the same length, so the PDF's cross-reference table stays valid.
 
 The bytes of a document still depend on the platform: Skia reads the same font differently on macOS (CoreText) and Linux (FreeType), and a character the font lacks is taken from a system font. To compare PDFs across machines, compare the `RenderList` (texts and positions), not the bytes.
+
+### ⚠️ Behavior changes in 1.13.1
+
+1. **The PDF draws the texts of a table together.** Consecutive texts with the same font, size and color are written as one text object instead of one per cell. Skia takes a process-wide lock on every text it draws, so large listings held back every other document being generated. A sales book of 19,000 rows (Linux container, 8 CPUs) goes from 3.4 to 9 reports per second with 8 at once, and from 0.9 to 1.3 on its own; a 45-page one takes 225 KB instead of 361. The order of the texts in the file does not change.
+2. **The PDF clips a text only when it leaves its box**, the rule the SVG already followed. The edge of a glyph that sticks out a fraction of a point past its advance (an italic, the "A" at the start of a cell) is no longer cut. Every other text looks the same.
+
+`YamlDotNet` goes to 18.1.2, which fixes [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h) (a crafted YAML document could crash the process), and `Svg.Skia` to 6.0.0.
 
 ---
 
@@ -1523,18 +1530,18 @@ dotnet test
 │ Project                             │ Tests │
 ├─────────────────────────────────────┼───────┤
 │ NetReporter.Core.Tests              │  152  │
-│ NetReporter.Templates.Tests         │  238  │
+│ NetReporter.Templates.Tests         │  241  │
 │ NetReporter.Html.Tests              │   20  │
-│ NetReporter.Svg.Tests               │  108  │
-│ NetReporter.Pdf.Tests               │   22  │
-│ NetReporter.Xlsx.Tests              │   25  │
+│ NetReporter.Svg.Tests               │  116  │
+│ NetReporter.Pdf.Tests               │   30  │
+│ NetReporter.Xlsx.Tests              │   26  │
 │ NetReporter.Barcodes.Tests          │   14  │
 │ NetReporter.Viewer.Tests            │   71  │
 │ NetReporter.Viewer.Desktop.Tests    │   47  │
 │ NetReporter.EscPos.Tests            │   50  │
 │ NetReporter.Images.Svg.Tests        │  168  │
 ├─────────────────────────────────────┼───────┤
-│ Total                               │  915  │
+│ Total                               │  935  │
 └─────────────────────────────────────┴───────┘
 ```
 
@@ -1619,7 +1626,7 @@ The Designer (UI) has no automated tests; its 1.1 features were verified manuall
 - [x] **Phase 9 (v1.5)** — Chart look: rounded bars (`barRadius`), rounded chart cards (`cornerRadius`), soft color scheme (`colorScheme: soft`) + Designer appearance block
 - [x] **Phase 10 (v1.6)** — Table orphan control (`minRowsBeforeBreak`) + `orphan-control` sample
 - [x] **Phase 11 (v1.9)** — SVG images (`NetReporter.Images.Svg`) behind a safety check, image converter for XLSX, XLSX export that survives unreadable images
-- [x] **Tests** — 915 passing tests across 11 projects
+- [x] **Tests** — 935 passing tests across 11 projects
 
 ---
 

@@ -28,6 +28,8 @@ public static class SkiaFonts
 
     private static readonly ConcurrentDictionary<(SKTypeface Typeface, float Size), GlyphAdvances> AdvanceTables = new();
 
+    private static readonly ConcurrentDictionary<SKTypeface, GlyphTable> GlyphTables = new(ReferenceEqualityComparer.Instance);
+
     public static SKTypeface Resolve(ResolvedStyle style)
     {
         ArgumentNullException.ThrowIfNull(style);
@@ -55,6 +57,10 @@ public static class SkiaFonts
             ? table
             : AdvanceTables.GetOrAdd((typeface, size), static (key, tf) => new GlyphAdvances(tf, key.Size), typeface);
     }
+
+    /// <summary>Glifos de esa tipografía, compartidos por todo el proceso (misma identidad que <see cref="Advances"/>).</summary>
+    internal static GlyphTable Glyphs(SKTypeface typeface) =>
+        GlyphTables.GetOrAdd(typeface, static tf => new GlyphTable(tf));
 
     public static SKTypeface Resolve(string family, FontWeight weight, FontStyleKind italic) =>
         Typefaces.GetOrAdd((family, weight, italic), static k => Canonicalize(Load(k.Family, k.Weight, k.Italic)));
@@ -373,7 +379,7 @@ public static class SkiaFonts
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(primary);
         ArgumentNullException.ThrowIfNull(primaryFont);
-        if (text.Length == 0 || primaryFont.ContainsGlyphs(text))
+        if (text.Length == 0 || Glyphs(primary).ContainsAll(text))
             return [new SkiaTextRun(text, primary)];
 
         var runs = new List<SkiaTextRun>();
@@ -416,7 +422,7 @@ public static class SkiaFonts
         ArgumentNullException.ThrowIfNull(typeface);
         ArgumentNullException.ThrowIfNull(font);
         if (text.Length == 0) return 0;
-        if (font.ContainsGlyphs(text)) return Advances(typeface, font.Size).Width(text);
+        if (Glyphs(typeface).ContainsAll(text)) return Advances(typeface, font.Size).Width(text);
 
         float width = 0;
         foreach (var run in SplitRuns(text, typeface, font))

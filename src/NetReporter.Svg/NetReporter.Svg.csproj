@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="NetReporter.Svg.Tests" />
+    <InternalsVisibleTo Include="NetReporter.Pdf" />
+    <InternalsVisibleTo Include="NetReporter.Pdf.Tests" />
     <InternalsVisibleTo Include="NetReporter.Viewer" />
     <InternalsVisibleTo Include="NetReporter.Viewer.Desktop" />
   </ItemGroup>

@@ -56,6 +56,16 @@ internal static class PageGeometry
     }
 
     /// <summary>
+    /// True si el texto sale de su recorte (<see cref="TextClip"/>): desborda a lo ancho, o la caja es más baja
+    /// que la línea. Se mira el avance y la línea, no el trazo: la «A» que empieza 0.01 pt antes de su caja, o la
+    /// punta de una cursiva, no cuentan como desborde.
+    /// </summary>
+    public static bool TextOverflows(SKRect clip, float startX, float textWidth, float baseline, in SKFontMetrics metrics) =>
+        startX < clip.Left - 0.01f || startX + textWidth > clip.Right + 0.01f
+        || baseline + metrics.Ascent < clip.Top - 0.01f
+        || baseline + metrics.Descent > clip.Bottom + 0.01f;
+
+    /// <summary>
     /// Rectángulo donde se dibuja la imagen: la caja entera con <see cref="Core.Elements.ImageFit.Fill"/>;
     /// con Contain, la mayor caja con la proporción de la imagen, centrada.
     /// </summary>

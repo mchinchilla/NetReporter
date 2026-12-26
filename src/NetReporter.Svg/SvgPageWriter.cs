@@ -166,10 +166,7 @@ internal static class SvgPageWriter
     {
         var clip = PageGeometry.TextClip(cmd);
         var startX = PageGeometry.TextStartX(cmd, textWidth);
-        var overflows = startX < clip.Left - 0.01f || startX + textWidth > clip.Right + 0.01f
-                        || baseline + metrics.Ascent < clip.Top - 0.01f
-                        || baseline + metrics.Descent > clip.Bottom + 0.01f;
-        if (!overflows) return 0;
+        if (!PageGeometry.TextOverflows(clip, startX, textWidth, baseline, metrics)) return 0;
 
         var id = ++clipCount;
         sb.Append("<clipPath id=\"p").Append(pageNumber).Append('c').Append(id).Append("\"><rect x=\"");

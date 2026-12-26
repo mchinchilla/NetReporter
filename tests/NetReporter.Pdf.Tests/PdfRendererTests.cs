@@ -236,4 +236,59 @@ public sealed class PdfRendererTests
         using var png = image.Encode(SKEncodedImageFormat.Png, 100);
         return png.ToArray();
     }
+
+    /// <summary>
+    /// Una tabla sale en unos pocos dibujos de texto y no en uno por celda: cada uno pasa por un lock global de
+    /// Skia, y así un listado grande frenaba a los demás documentos que se generaban a la vez.
+    /// </summary>
+    [Fact]
+    public void Render_ATable_WritesItsCellsInFewTextObjects()
+    {
+        var commands = new List<RenderCommand>();
+        for (var row = 0; row < 30; row++)
+            for (var column = 0; column < 5; column++)
+            {
+                var cell = new Rect(36 + column * 100, 36 + row * 20, 100, 20);
+                commands.Add(new DrawRectangleCommand(cell, Color.White, null));
+                commands.Add(new DrawTextCommand(new Rect(cell.X + 4, cell.Y + 3, 92, 14), $"A {row}-{column}", DefaultStyle));
+            }
+
+        var content = PageContent(new PdfRenderer().Render(BuildList([.. commands])));
+
+        Assert.InRange(Regex.Matches(content, @"^BT$", RegexOptions.Multiline).Count, 1, 3);
+    }
+
+    /// <summary>
+    /// En un PDF los glifos de un mismo objeto de texto no se mezclan entre sí: dos textos translúcidos encimados
+    /// en uno solo perderían la zona más oscura donde se cruzan.
+    /// </summary>
+    [Fact]
+    public void Render_TranslucentTexts_KeepTheirOwnTextObject()
+    {
+        var style = DefaultStyle with { Foreground = new Color(0, 0, 0, 100) };
+        var pdf = new PdfRenderer().Render(BuildList(
+            new DrawTextCommand(new Rect(36, 36, 200, 14), "Uno", style),
+            new DrawTextCommand(new Rect(38, 37, 200, 14), "Dos", style)));
+
+        Assert.Equal(2, Regex.Matches(PageContent(pdf), @"^BT$", RegexOptions.Multiline).Count);
+    }
+
+    /// <summary>Contenido descomprimido de la página: el stream con objetos de texto.</summary>
+    private static string PageContent(byte[] pdf)
+    {
+        foreach (Match stream in Regex.Matches(Raw(pdf), @"stream\r?\n(.*?)\r?\nendstream", RegexOptions.Singleline))
+        {
+            using var output = new MemoryStream();
+            try
+            {
+                using var inflate = new System.IO.Compression.ZLibStream(
+                    new MemoryStream(Encoding.Latin1.GetBytes(stream.Groups[1].Value)), System.IO.Compression.CompressionMode.Decompress);
+                inflate.CopyTo(output);
+            }
+            catch (InvalidDataException) { continue; }
+            var text = Encoding.Latin1.GetString(output.ToArray());
+            if (Regex.IsMatch(text, @"^BT$", RegexOptions.Multiline)) return text;
+        }
+        throw new InvalidOperationException("El PDF no tiene contenido de texto.");
+    }
 }

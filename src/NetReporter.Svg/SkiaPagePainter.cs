@@ -47,13 +47,33 @@ public static class SkiaPagePainter
         ArgumentNullException.ThrowIfNull(canvas);
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(cache);
+        Paint(canvas, page, cache, batch: null, mapTypeface);
+    }
 
+    /// <summary>
+    /// Como <see cref="Draw(SKCanvas, RenderPage, SkiaPaintCache, Func{SKTypeface, SKTypeface}?)"/>, juntando en un
+    /// solo dibujo los textos seguidos de la misma fuente, tamaño y color que caben en su caja. Es lo que usa el PDF:
+    /// Skia toma su strike cache (un lock global) en cada dibujo de texto, así que un listado de miles de celdas
+    /// serializaba a los documentos que se generan a la vez. El texto conserva su orden en el archivo.
+    /// </summary>
+    internal static void DrawBatched(SKCanvas canvas, RenderPage page, SkiaPaintCache cache, TextBatch batch, Func<SKTypeface, SKTypeface>? mapTypeface)
+    {
+        Paint(canvas, page, cache, batch, mapTypeface);
+        batch.Flush(canvas, cache);
+    }
+
+    private static void Paint(SKCanvas canvas, RenderPage page, SkiaPaintCache cache, TextBatch? batch, Func<SKTypeface, SKTypeface>? mapTypeface)
+    {
         foreach (var cmd in page.Commands)
         {
+            // Lo que no toca los textos pendientes se puede pintar antes que ellos sin que cambie nada (el fondo
+            // de la fila siguiente); lo que sí los toca los obliga a salir primero, para no alterar qué tapa a qué.
+            if (batch is not null && cmd is not DrawTextCommand && batch.Touches(cmd)) batch.Flush(canvas, cache);
+
             switch (cmd)
             {
                 case DrawTextCommand text:
-                    DrawText(canvas, text, cache, mapTypeface);
+                    DrawText(canvas, text, cache, batch, mapTypeface);
                     break;
                 case DrawLineCommand line:
                     DrawLine(canvas, line, cache);
@@ -83,7 +103,7 @@ public static class SkiaPagePainter
         canvas.DrawImage(image, target, sampling);
     }
 
-    private static void DrawText(SKCanvas canvas, DrawTextCommand cmd, SkiaPaintCache cache, Func<SKTypeface, SKTypeface>? mapTypeface)
+    private static void DrawText(SKCanvas canvas, DrawTextCommand cmd, SkiaPaintCache cache, TextBatch? batch, Func<SKTypeface, SKTypeface>? mapTypeface)
     {
         var size = (float)cmd.Style.FontSize;
         var primary = SkiaFonts.Resolve(cmd.Style);
@@ -112,9 +132,27 @@ public static class SkiaPagePainter
         float x = PageGeometry.TextStartX(cmd, textWidth);
         float y = PageGeometry.TextBaseline(cmd, metrics);
 
-        var paint = cache.Fill(ToSk(cmd.Style.Foreground));
+        var color = ToSk(cmd.Style.Foreground);
+        var clip = PageGeometry.TextClip(cmd);
+        if (batch is not null)
+        {
+            if (!PageGeometry.TextOverflows(clip, x, textWidth, y, metrics))
+            {
+                for (var i = 0; i < runs.Count; i++)
+                {
+                    if (glyphs[i].Length > 0)
+                        batch.Add(canvas, cache, mapTypeface?.Invoke(runs[i].Typeface) ?? runs[i].Typeface, size, color,
+                                  SkiaFonts.Advances(runs[i].Typeface, size), glyphs[i], new SKPoint(x, y));
+                    x += widths[i];
+                }
+                return;
+            }
+            batch.Flush(canvas, cache);   // este texto necesita su propio recorte
+        }
+
+        var paint = cache.Fill(color);
         canvas.Save();
-        canvas.ClipRect(PageGeometry.TextClip(cmd));
+        canvas.ClipRect(clip);
         for (var i = 0; i < runs.Count; i++)
         {
             if (glyphs[i].Length > 0)

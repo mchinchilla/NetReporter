@@ -19,19 +19,23 @@ public sealed class GlyphAdvances
 {
     private readonly SKFont _font;
     private readonly float[] _advances;   // NaN = aún no consultado a Skia
+    private readonly GlyphTable _table;
+    private readonly float _size;
 
     internal GlyphAdvances(SKTypeface typeface, float size)
     {
         _font = SkiaFonts.CreateFont(typeface, size);
         _advances = new float[Math.Max(1, typeface.GlyphCount)];
         Array.Fill(_advances, float.NaN);
+        _table = SkiaFonts.Glyphs(typeface);
+        _size = size;
     }
 
     /// <summary>Glifos de <paramref name="text"/> según el cmap de la tipografía. No toca el strike cache.</summary>
     public ushort[] Glyphs(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return _font.GetGlyphs(text);
+        return _table.Of(text);
     }
 
     /// <summary>Avance del glifo, en puntos.</summary>
@@ -58,14 +62,37 @@ public sealed class GlyphAdvances
     /// Posición de cada glifo sobre la línea base partiendo de (0, 0), igual que
     /// <see cref="SKFont.GetGlyphPositions(string, SKPoint)"/>; el origen del texto se pasa aparte al dibujar.
     /// </summary>
-    public void Position(ReadOnlySpan<ushort> glyphs, Span<SKPoint> positions)
+    public void Position(ReadOnlySpan<ushort> glyphs, Span<SKPoint> positions) => Position(glyphs, positions, default);
+
+    /// <summary>Como <see cref="Position(ReadOnlySpan{ushort}, Span{SKPoint})"/>, con el origen ya sumado a cada posición.</summary>
+    internal void Position(ReadOnlySpan<ushort> glyphs, Span<SKPoint> positions, SKPoint origin)
     {
         float x = 0;
         for (var i = 0; i < glyphs.Length; i++)
         {
-            positions[i] = new SKPoint(x, 0);
+            positions[i] = new SKPoint(origin.X + x, origin.Y);
             x += Of(glyphs[i]);
         }
+    }
+
+    /// <summary>
+    /// Caja de lo que pintan los glifos ya posicionados (no la de sus avances: una cursiva o un acento pueden
+    /// salirse de ella). <see cref="SKRect.Empty"/> si ninguno pinta nada.
+    /// </summary>
+    internal SKRect Ink(ReadOnlySpan<ushort> glyphs, ReadOnlySpan<SKPoint> positions)
+    {
+        var ink = SKRect.Empty;
+        var size = _size;
+        for (var i = 0; i < glyphs.Length; i++)
+        {
+            var box = _table.Ink(glyphs[i]);
+            if (box.IsEmpty) continue;
+            var at = positions[i];
+            var glyph = new SKRect(at.X + box.Left * size, at.Y + box.Top * size, at.X + box.Right * size, at.Y + box.Bottom * size);
+            if (ink.IsEmpty) ink = glyph;
+            else ink.Union(glyph);
+        }
+        return ink;
     }
 
     private float Measure(ushort glyph)
